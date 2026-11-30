@@ -43,7 +43,7 @@ class JoinBudgetForm(forms.Form):
         kod = self.cleaned_data['invite_code']
         butce = Budget.objects.filter(invite_code=kod).first()
         if butce is None:
-            raise forms.ValidationError('Böyle bir kod bulunamadı!')
+            raise forms.ValidationError('Böyle bir davet kodu yok.')
         if butce.kind != Budget.Kind.HOUSEHOLD:
-            raise forms.ValidationError('Kişisel bütçe olduğu için kod bulunamadı. ')
+            raise forms.ValidationError('Bu kod kişisel bir bütçeye ait. Kişisel bütçelere katılamazsın.')
         return butce

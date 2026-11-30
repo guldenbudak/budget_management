@@ -42,7 +42,7 @@ def transaction_create(request, budget_id):
             transaction.budget = budget
             transaction.created_by = request.user
             transaction.save()
-            messages.success(request, 'Kaydınız başarıyla oluşmuştur.')
+            messages.success(request, 'İşlem eklendi.')
             return redirect('budget_detail', budget_id)
     else:
         form = TransactionForm(budget=budget)
@@ -56,7 +56,7 @@ def transaction_edit(request, transaction_id):
         form = TransactionForm(request.POST, budget=transaction.budget, instance=transaction)
         if form.is_valid():
             form.save()
-            messages.success(request, 'Değişiklikler başarıyla kaydedilmiştir.')
+            messages.success(request, 'İşlem güncellendi.')
             return redirect('budget_detail', transaction.budget_id)
     else:
         form = TransactionForm(budget=transaction.budget, instance=transaction)
@@ -69,7 +69,7 @@ def transaction_delete(request, transaction_id):
     if request.method == 'POST':
         budget_id = transaction.budget_id
         transaction.delete()
-        messages.success(request, 'Kaydınız başarıyla silinmiştir.')
+        messages.success(request, 'İşlem silindi.')
         return redirect('budget_detail', budget_id)
     return render(request, 'finance/transaction_confirm_delete.html', {'transaction': transaction})
 
@@ -88,7 +88,7 @@ def budget_create(request):
                 budget=budget,
                 role=Membership.Role.OWNER,
             )
-            messages.success(request, 'Ev bütçeniz başarıyla oluşturuldu')
+            messages.success(request, 'Ev bütçesi oluşturuldu. Davet kodunu paylaşarak başkalarını ekleyebilirsin.')
             return redirect('budget_detail', budget.id)
     else:
         form = BudgetForm()
@@ -103,14 +103,14 @@ def budget_join(request):
             butce = form.cleaned_data['invite_code']
             kontrol = Membership.objects.filter(user=request.user, budget=butce).exists()
             if kontrol:
-                messages.info(request, 'Bütçeye üyesiniz aynı bütçeye üye olamazsınız.')
+                messages.info(request, 'Bu bütçeye zaten üyesin.')
                 return redirect('budget_detail', butce.id)
             Membership.objects.create(
                 user=request.user,
                 budget=butce,
                 role=Membership.Role.MEMBER,
             )
-            messages.success(request, 'Bütçeye üyeliğiniz başarıyla oluşturulmuştur.')
+            messages.success(request, 'Bütçeye katıldın.')
             return redirect('budget_detail', butce.id)
     else:
         form = JoinBudgetForm()
