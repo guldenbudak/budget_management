@@ -8,6 +8,7 @@
     {% empty %}
     <li>Henüz bir bütçen yok.</li>
     {% endfor %}
-</ul>
 
+</ul>
+<a href="{% url 'budget_create' %}">Yeni ev bütçesi aç</a>
 {% endblock %}

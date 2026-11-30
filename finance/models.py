@@ -31,6 +31,9 @@ class Budget(models.Model):
             self.invite_code = secrets.token_hex(4)  # orn: 'a3f9c21b'
         super().save(*args, **kwargs)
 
+    def is_owner(self, user):
+        return self.owner_id == user.id
+
     def __str__(self):
         return self.name
 
@@ -92,4 +95,3 @@ class Transaction(models.Model):
 
     def can_edit(self, user):
         return self.created_by_id == user.id or self.budget.owner_id == user.id
-

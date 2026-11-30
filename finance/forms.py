@@ -1,5 +1,5 @@
 from django import forms
-from .models import Transaction
+from .models import Transaction, Budget
 
 
 class TransactionForm(forms.ModelForm):
@@ -28,3 +28,9 @@ class TransactionForm(forms.ModelForm):
         if kind and category and category.kind != kind:
             raise forms.ValidationError('Seçilen kategori işlem türüyle uyuşmuyor.')
         return cleaned
+
+
+class BudgetForm(forms.ModelForm):
+    class Meta:
+        model = Budget
+        fields = ['name']

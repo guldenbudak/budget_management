@@ -2,7 +2,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 
-from .forms import TransactionForm
+from .forms import TransactionForm, BudgetForm
+from .models import Membership, Budget
 from .utils import get_user_budget, get_editable_transaction
 
 
@@ -21,8 +22,14 @@ def budget_detail(request, budget_id):
     # Kural yine tek yerde duruyor: Transaction.can_edit
     for t in transactions:
         t.editable = t.can_edit(request.user)
-
-    return render(request, 'finance/budget_detail.html', {'budget': budget, 'transactions': transactions})
+    memberships = budget.memberships.select_related('user')
+    is_owner = budget.is_owner(request.user)
+    return render(request, 'finance/budget_detail.html',
+                  {'budget': budget,
+                   'transactions': transactions,
+                   'memberships': memberships,
+                   'is_owner': is_owner, }
+                  )
 
 
 @login_required
@@ -65,3 +72,24 @@ def transaction_delete(request, transaction_id):
         messages.success(request, 'Kaydınız başarıyla silinmiştir.')
         return redirect('budget_detail', budget_id)
     return render(request, 'finance/transaction_confirm_delete.html', {'transaction': transaction})
+
+
+@login_required
+def budget_create(request):
+    if request.method == 'POST':
+        form = BudgetForm(request.POST)
+        if form.is_valid():
+            budget = form.save(commit=False)
+            budget.owner = request.user
+            budget.kind = Budget.Kind.HOUSEHOLD
+            budget.save()
+            Membership.objects.create(
+                user=request.user,
+                budget=budget,
+                role=Membership.Role.OWNER,
+            )
+            messages.success(request, 'Ev bütçeniz başarıyla oluşturuldu')
+            return redirect('budget_detail', budget.id)
+    else:
+        form = BudgetForm()
+    return render(request, 'finance/budget_form.html', {'form': form})
