@@ -34,3 +34,16 @@ class BudgetForm(forms.ModelForm):
     class Meta:
         model = Budget
         fields = ['name']
+
+
+class JoinBudgetForm(forms.Form):
+    invite_code = forms.CharField(max_length=8, label='Davet kodu')
+
+    def clean_invite_code(self):
+        kod = self.cleaned_data['invite_code']
+        butce = Budget.objects.filter(invite_code=kod).first()
+        if butce is None:
+            raise forms.ValidationError('Böyle bir kod bulunamadı!')
+        if butce.kind != Budget.Kind.HOUSEHOLD:
+            raise forms.ValidationError('Kişisel bütçe olduğu için kod bulunamadı. ')
+        return butce

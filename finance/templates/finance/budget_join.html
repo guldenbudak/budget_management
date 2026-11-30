@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<h1>Bütçeye katıl</h1>
+
+<p>Sana paylaşılan davet kodunu gir.</p>
+
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Katıl</button>
+</form>
+
+<p><a href="{% url 'dashboard' %}">Vazgeç</a></p>
+
+{% endblock %}

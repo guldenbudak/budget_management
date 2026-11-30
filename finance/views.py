@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 
-from .forms import TransactionForm, BudgetForm
+from .forms import TransactionForm, BudgetForm, JoinBudgetForm
 from .models import Membership, Budget
 from .utils import get_user_budget, get_editable_transaction
 
@@ -93,3 +93,25 @@ def budget_create(request):
     else:
         form = BudgetForm()
     return render(request, 'finance/budget_form.html', {'form': form})
+
+
+@login_required
+def budget_join(request):
+    if request.method == 'POST':
+        form = JoinBudgetForm(request.POST)
+        if form.is_valid():
+            butce = form.cleaned_data['invite_code']
+            kontrol = Membership.objects.filter(user=request.user, budget=butce).exists()
+            if kontrol:
+                messages.info(request, 'Bütçeye üyesiniz aynı bütçeye üye olamazsınız.')
+                return redirect('budget_detail', butce.id)
+            Membership.objects.create(
+                user=request.user,
+                budget=butce,
+                role=Membership.Role.MEMBER,
+            )
+            messages.success(request, 'Bütçeye üyeliğiniz başarıyla oluşturulmuştur.')
+            return redirect('budget_detail', butce.id)
+    else:
+        form = JoinBudgetForm()
+    return render(request, 'finance/budget_join.html', {'form': form})

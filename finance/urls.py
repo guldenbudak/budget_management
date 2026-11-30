@@ -9,5 +9,5 @@ urlpatterns = [
     path('transactions/<int:transaction_id>/edit/', views.transaction_edit, name='transaction_edit'),
     path('transactions/<int:transaction_id>/delete/', views.transaction_delete, name='transaction_delete'),
     path('budgets/new/', views.budget_create, name='budget_create'),
-
+    path('budgets/join/', views.budget_join, name='budget_join'),
 ]
