@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
+from django.db.transaction import atomic
 
 from .forms import TransactionForm, BudgetForm, JoinBudgetForm
 from .models import Membership, Budget
@@ -82,12 +83,13 @@ def budget_create(request):
             budget = form.save(commit=False)
             budget.owner = request.user
             budget.kind = Budget.Kind.HOUSEHOLD
-            budget.save()
-            Membership.objects.create(
-                user=request.user,
-                budget=budget,
-                role=Membership.Role.OWNER,
-            )
+            with atomic():
+                budget.save()
+                Membership.objects.create(
+                    user=request.user,
+                    budget=budget,
+                    role=Membership.Role.OWNER,
+                )
             messages.success(request, 'Ev bütçesi oluşturuldu. Davet kodunu paylaşarak başkalarını ekleyebilirsin.')
             return redirect('budget_detail', budget.id)
     else:
@@ -100,18 +102,20 @@ def budget_join(request):
     if request.method == 'POST':
         form = JoinBudgetForm(request.POST)
         if form.is_valid():
-            butce = form.cleaned_data['invite_code']
-            kontrol = Membership.objects.filter(user=request.user, budget=butce).exists()
-            if kontrol:
-                messages.info(request, 'Bu bütçeye zaten üyesin.')
-                return redirect('budget_detail', butce.id)
-            Membership.objects.create(
+            # Form kodu degil, kodun isaret ettigi butceyi dondurdu.
+            budget = form.cleaned_data['invite_code']
+            # defaults icindekiler sadece YENI kayit olustururken yazilir.
+            # Ustteki ikisi arama olcutu: "bu kisi bu butcede var mi?"
+            membership, created = Membership.objects.get_or_create(
                 user=request.user,
-                budget=butce,
-                role=Membership.Role.MEMBER,
+                budget=budget,
+                defaults={'role': Membership.Role.MEMBER},
             )
-            messages.success(request, 'Bütçeye katıldın.')
-            return redirect('budget_detail', butce.id)
+            if created:
+                messages.success(request, 'Bütçeye katıldın.')
+            else:
+                messages.info(request, 'Bu bütçeye zaten üyesin.')
+            return redirect('budget_detail', budget.id)
     else:
         form = JoinBudgetForm()
     return render(request, 'finance/budget_join.html', {'form': form})

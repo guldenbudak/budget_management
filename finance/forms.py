@@ -40,10 +40,13 @@ class JoinBudgetForm(forms.Form):
     invite_code = forms.CharField(max_length=8, label='Davet kodu')
 
     def clean_invite_code(self):
-        kod = self.cleaned_data['invite_code']
-        butce = Budget.objects.filter(invite_code=kod).first()
-        if butce is None:
+        # token_hex kucuk harf uretiyor; kullanici buyuk yazsa da eslessin.
+        code = self.cleaned_data['invite_code'].lower()
+        budget = Budget.objects.filter(invite_code=code).first()
+        if budget is None:
             raise forms.ValidationError('Böyle bir davet kodu yok.')
-        if butce.kind != Budget.Kind.HOUSEHOLD:
+        if budget.kind != Budget.Kind.HOUSEHOLD:
             raise forms.ValidationError('Bu kod kişisel bir bütçeye ait. Kişisel bütçelere katılamazsın.')
-        return butce
+        # Kodu degil, o kodun isaret ettigi butceyi donduruyoruz:
+        # view tekrar aramak zorunda kalmasin.
+        return budget
