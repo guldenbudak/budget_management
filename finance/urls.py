@@ -10,4 +10,6 @@ urlpatterns = [
     path('transactions/<int:transaction_id>/delete/', views.transaction_delete, name='transaction_delete'),
     path('budgets/new/', views.budget_create, name='budget_create'),
     path('budgets/join/', views.budget_join, name='budget_join'),
+    path('budgets/<int:budget_id>/leave/', views.budget_leave, name='budget_leave'),
+    path('budgets/<int:budget_id>/members/<int:user_id>/remove/', views.budget_remove, name='budget_remove'),
 ]

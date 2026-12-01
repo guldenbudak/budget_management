@@ -33,8 +33,25 @@
 <h2>Üyeler</h2>
 <ul>
     {% for membership in memberships %}
-        <li>{{ membership.user.username }} — {{ membership.get_role_display }}</li>
+        <li>
+            {{ membership.user.username }} — {{ membership.get_role_display }}
+
+            {# Cikar butonu: sadece sahibe, ve kendi satirinda degil. #}
+            {% if is_owner and membership.user != user %}
+                <form method="post" action="{% url 'budget_remove' budget.id membership.user.id %}">
+                    {% csrf_token %}
+                    <button type="submit">Çıkar</button>
+                </form>
+            {% endif %}
+        </li>
     {% endfor %}
 </ul>
+{% if not is_owner %}
+<form method="POST" action="{% url 'budget_leave' budget.id %}" >
+    {% csrf_token %}
+    <button type="submit">Ayrıl</button>
+</form>
+{% endif %}
+
 
 {% endblock %}

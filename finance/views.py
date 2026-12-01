@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
 from django.db.transaction import atomic
 
@@ -119,3 +120,28 @@ def budget_join(request):
     else:
         form = JoinBudgetForm()
     return render(request, 'finance/budget_join.html', {'form': form})
+
+
+@login_required
+def budget_leave(request, budget_id):
+    budget = get_user_budget(request.user, budget_id)
+    if budget.is_owner(request.user):
+        raise PermissionDenied
+    if request.method == 'POST':
+        Membership.objects.filter(user=request.user, budget=budget).delete()
+        messages.success(request, 'Ev bütçesinden ayrıldın.')
+        return redirect('dashboard')
+    return redirect('budget_detail', budget_id)
+
+
+@login_required
+def budget_remove(request, budget_id, user_id):
+    budget = get_user_budget(request.user, budget_id)
+    if not budget.is_owner(request.user):
+        raise PermissionDenied
+    if request.user.id == user_id:
+        raise PermissionDenied
+    if request.method == 'POST':
+        Membership.objects.filter(user_id=user_id, budget=budget).delete()
+        messages.success(request, "Üye bütçeden çıkarıldı.")
+    return redirect('budget_detail', budget_id)
