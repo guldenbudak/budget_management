@@ -1,3 +1,5 @@
+from datetime import date, datetime, timedelta
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -19,8 +21,18 @@ def dashboard(request):
 @login_required
 def budget_detail(request, budget_id):
     budget = get_user_budget(request.user, budget_id)
+
+    # Adresteki ?month=2026-10 degerini oku.
+    # Yoksa ya da bicimi bozuksa strptime ValueError atar, bu aya doneriz.
+    try:
+        selected_month = datetime.strptime(request.GET.get('month', ''), '%Y-%m').date()
+    except ValueError:
+        selected_month = date.today().replace(day=1)
+
     # işlemi getirirken kategorisini ekleyeni ve bütçesini de aynı sorguda getir.
-    tx_qs = budget.transactions.select_related('category', 'created_by', 'budget')
+    tx_qs = (budget.transactions
+             .filter(date__year=selected_month.year, date__month=selected_month.month)
+             .select_related('category', 'created_by', 'budget'))
     transactions = list(tx_qs)
 
     # Template'ten can_edit(user) cagrilamiyor (parametre gonderilemiyor),
@@ -42,6 +54,12 @@ def budget_detail(request, budget_id):
                  .annotate(total=Sum('amount'))
                  .order_by('-total'))
 
+    # selected_month her zaman ayin 1'i.
+    # Bir gun geri gidince onceki ayin son gunu, tekrar 1'ine cekiyoruz.
+    # 32 gun ileri gidince kesin sonraki ay (Subat bile olsa), yine 1'ine cekiyoruz.
+    prev_month = (selected_month - timedelta(days=1)).replace(day=1)
+    next_month = (selected_month + timedelta(days=32)).replace(day=1)
+
     return render(request, 'finance/budget_detail.html',
                   {'budget': budget,
                    'transactions': transactions,
@@ -51,7 +69,10 @@ def budget_detail(request, budget_id):
                    'expense': expense,
                    'remaining': remaining,
                    'by_category': by_category,
-                   'by_member': by_member, }
+                   'by_member': by_member,
+                   'selected_month': selected_month,
+                   'prev_month': prev_month,
+                   'next_month': next_month, }
                   )
 
 

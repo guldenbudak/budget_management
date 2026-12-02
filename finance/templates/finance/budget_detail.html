@@ -10,6 +10,13 @@
 
 <a href="{% url 'transaction_create' budget.id %}">İşlem Ekle</a>
 
+{# href="?month=..." adresin yolunu degistirmez, sadece sorgu kismini yeniler. #}
+<p>
+    <a href="?month={{ prev_month|date:'Y-m' }}">← Önceki ay</a>
+    <strong>{{ selected_month|date:'F Y' }}</strong>
+    <a href="?month={{ next_month|date:'Y-m' }}">Sonraki ay →</a>
+</p>
+
 <h2>Özet</h2>
 <p>Toplam gelir: {{ income }}</p>
 <p>Toplam gider: {{ expense }}</p>
