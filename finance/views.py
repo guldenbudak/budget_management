@@ -7,6 +7,8 @@ from django.db.transaction import atomic
 from .forms import TransactionForm, BudgetForm, JoinBudgetForm
 from .models import Membership, Budget
 from .utils import get_user_budget, get_editable_transaction
+from django.db.models import Sum
+from .models import MoneyKind
 
 
 @login_required
@@ -17,7 +19,9 @@ def dashboard(request):
 @login_required
 def budget_detail(request, budget_id):
     budget = get_user_budget(request.user, budget_id)
-    transactions = list(budget.transactions.select_related('category', 'created_by', 'budget'))
+    # işlemi getirirken kategorisini ekleyeni ve bütçesini de aynı sorguda getir.
+    tx_qs = budget.transactions.select_related('category', 'created_by', 'budget')
+    transactions = list(tx_qs)
 
     # Template'ten can_edit(user) cagrilamiyor (parametre gonderilemiyor),
     # o yuzden sonucu burada hesaplayip her islemin uzerine yaziyoruz.
@@ -26,11 +30,28 @@ def budget_detail(request, budget_id):
         t.editable = t.can_edit(request.user)
     memberships = budget.memberships.select_related('user')
     is_owner = budget.is_owner(request.user)
+    income = tx_qs.filter(kind=MoneyKind.INCOME).aggregate(total=Sum('amount'))['total'] or 0
+    expense = tx_qs.filter(kind=MoneyKind.EXPENSE).aggregate(total=Sum('amount'))['total'] or 0
+    remaining = income - expense
+    by_category = (tx_qs.filter(kind=MoneyKind.EXPENSE)
+                   .values('category__name')
+                   .annotate(total=Sum('amount'))
+                   .order_by('-total'))
+    by_member = (tx_qs.filter(kind=MoneyKind.EXPENSE)
+                 .values('created_by__username')
+                 .annotate(total=Sum('amount'))
+                 .order_by('-total'))
+
     return render(request, 'finance/budget_detail.html',
                   {'budget': budget,
                    'transactions': transactions,
                    'memberships': memberships,
-                   'is_owner': is_owner, }
+                   'is_owner': is_owner,
+                   'income': income,
+                   'expense': expense,
+                   'remaining': remaining,
+                   'by_category': by_category,
+                   'by_member': by_member, }
                   )
 
 

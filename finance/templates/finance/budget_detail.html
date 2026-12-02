@@ -10,6 +10,35 @@
 
 <a href="{% url 'transaction_create' budget.id %}">İşlem Ekle</a>
 
+<h2>Özet</h2>
+<p>Toplam gelir: {{ income }}</p>
+<p>Toplam gider: {{ expense }}</p>
+<p {% if remaining < 0 %}style="color: #b00020;"{% endif %}>Kalan: {{ remaining }}</p>
+
+<h2>Kategori dağılım</h2>
+<ul>
+    {% for row in by_category %}
+        <li>
+            {{ row.category__name }}
+            {{ row.total }}
+        </li>
+    {% endfor %}
+</ul>
+
+{% if budget.kind == 'household' %}
+<h2>Kim ne kadar harcadı</h2>
+<ul>
+    {% for row in by_member %}
+
+        <li>
+            {{ row.created_by__username }}
+            {{ row.total }}
+        </li>
+
+    {% endfor %}
+</ul>
+{% endif %}
+
 <h2>İşlemler</h2>
 <ul>
     {% for transaction in transactions %}
