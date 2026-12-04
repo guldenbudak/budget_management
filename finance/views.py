@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
 from django.db.transaction import atomic
@@ -33,12 +34,14 @@ def budget_detail(request, budget_id):
     tx_qs = (budget.transactions
              .filter(date__year=selected_month.year, date__month=selected_month.month)
              .select_related('category', 'created_by', 'budget'))
-    transactions = list(tx_qs)
+    # Sayfa basina 20 islem. get_page bozuk ya da asiri sayfa numarasini
+    # kendisi duzeltir: 'abc' gelirse 1. sayfa, 999 gelirse son sayfa.
+    page_obj = Paginator(tx_qs, 20).get_page(request.GET.get('page'))
 
     # Template'ten can_edit(user) cagrilamiyor (parametre gonderilemiyor),
     # o yuzden sonucu burada hesaplayip her islemin uzerine yaziyoruz.
     # Kural yine tek yerde duruyor: Transaction.can_edit
-    for t in transactions:
+    for t in page_obj:
         t.editable = t.can_edit(request.user)
     memberships = budget.memberships.select_related('user')
     is_owner = budget.is_owner(request.user)
@@ -62,7 +65,7 @@ def budget_detail(request, budget_id):
 
     return render(request, 'finance/budget_detail.html',
                   {'budget': budget,
-                   'transactions': transactions,
+                   'page_obj': page_obj,
                    'memberships': memberships,
                    'is_owner': is_owner,
                    'income': income,

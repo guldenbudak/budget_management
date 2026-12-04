@@ -48,7 +48,7 @@
 
 <h2>İşlemler</h2>
 <ul>
-    {% for transaction in transactions %}
+    {% for transaction in page_obj %}
         <li>
             {{ transaction.date }} -
             {{ transaction.category.name }} -
@@ -65,6 +65,21 @@
         <li>Bu bütçede henüz işlem yok.</li>
     {% endfor %}
 </ul>
+
+{# Sayfa baglantilari ?month degerini de tasiyor, yoksa sayfa degisince ay sifirlanir. #}
+{% if page_obj.has_other_pages %}
+    <p>
+        {% if page_obj.has_previous %}
+            <a href="?month={{ selected_month|date:'Y-m' }}&page={{ page_obj.previous_page_number }}">← Önceki sayfa</a>
+        {% endif %}
+
+        Sayfa {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+
+        {% if page_obj.has_next %}
+            <a href="?month={{ selected_month|date:'Y-m' }}&page={{ page_obj.next_page_number }}">Sonraki sayfa →</a>
+        {% endif %}
+    </p>
+{% endif %}
 
 <h2>Üyeler</h2>
 <ul>
