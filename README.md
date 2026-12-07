@@ -215,4 +215,26 @@ Ayrı bir durum: kullanıcı **hesabını tamamen silerse** isim gerçekten gitm
 python manage.py test
 ```
 
-<!-- TODO (Aşama 6): hangi testler var, ne kontrol ediyorlar -->
+`finance/tests.py` içinde 6 test var:
+
+1. **`test_anonymous_user_redirected_to_login`** — Giriş yapmamış biri panele
+   gitmeye çalışırsa login sayfasına yönlendirilmeli; dashboard'u kimse
+   giriş yapmadan göremez.
+
+2. **`test_new_user_gets_personal_budget`** — Kullanıcı kayıt olduğu anda
+   kişisel bütçesi açılmalı ve içine 9 kategori eklenmeli.
+
+3. **`test_non_member_cannot_see_budget`** — Üyesi olmadığın bir bütçeye
+   girmeye çalışınca 404 alırsın. Bilerek 403 değil 404 veriyoruz: id'leri
+   tek tek deneyerek hangi bütçenin kime ait olduğunu anlamasın diye.
+
+4. **`test_member_cannot_delete_others_transaction`** — Üye, başkasının
+   işlemini silemez ve 403 alır. Burada 404 saçma olurdu, çünkü üye o
+   bütçenin var olduğunu zaten biliyor; sorun "yok" değil, "yetkin yok".
+
+5. **`test_valid_invite_code_creates_membership`** — Kayıtlı bir kullanıcı
+   geçerli davet kodunu girince o ev bütçesine üye oluyor mu kontrol eder.
+   Kullanıcı zaten vardır; burada oluşan şey onun bütçeye bağlanmasıdır.
+
+6. **`test_totals_only_count_selected_month`** — Aylar birbirine karışmaz;
+   geçen ayın işlemi bu ayın toplamına girmemeli, her ay ayrı hesaplanır.
