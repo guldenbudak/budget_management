@@ -1,108 +1,436 @@
 {% extends 'base.html' %}
+{% block title %}{{ budget.name }} · Bütçe Takip{% endblock %}
 {% block content %}
 
-<h1>{{ budget.name }}</h1>
+<div class="ust-satir">
+    <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+        <div class="iz">
+            <a href="{% url 'dashboard' %}">Genel bakış</a>
+            <i class="bi bi-chevron-right" style="font-size:10px"></i>
+            <span>{{ budget.name }}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <h1 class="sayfa-basligi">{{ budget.name }}</h1>
+            <span class="rozet yesil">
+                {% if budget.kind == 'household' %}
+                    <i class="bi bi-house-door"></i>Ev bütçesi
+                {% else %}
+                    <i class="bi bi-person"></i>Kişisel
+                {% endif %}
+            </span>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        {# href="?month=..." adresin yolunu degistirmez, sadece sorgu kismini yeniler. #}
+        <div style="display:flex;align-items:center;height:42px;border:1px solid var(--girdi-kenar);
+                    border-radius:10px;background:var(--kart);overflow:hidden">
+            <a href="?month={{ prev_month|date:'Y-m' }}" title="Önceki ay"
+               style="width:40px;height:100%;display:flex;align-items:center;justify-content:center;
+                      color:var(--etiket)">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+            <div style="min-width:120px;text-align:center;font-size:14px;font-weight:600">
+                {{ selected_month|date:'F Y' }}
+            </div>
+            <a href="?month={{ next_month|date:'Y-m' }}" title="Sonraki ay"
+               style="width:40px;height:100%;display:flex;align-items:center;justify-content:center;
+                      color:var(--etiket)">
+                <i class="bi bi-chevron-right"></i>
+            </a>
+        </div>
+
+        <a href="{% url 'transaction_create' budget.id %}" class="dugme birincil">
+            <i class="bi bi-plus-lg"></i>İşlem ekle
+        </a>
+    </div>
+</div>
 
 
-{% if is_owner %}
-    <p>Davet kodu: <strong>{{ budget.invite_code }}</strong></p>
-{% endif %}
+{# ---- Ayin ozeti ---- #}
+<div class="kart" style="padding:22px 24px;margin-bottom:20px;display:flex;
+                         flex-direction:column;gap:18px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:20px">
+        <div style="display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:13px;color:var(--metin-soluk);display:flex;gap:6px;align-items:center">
+                <i class="bi bi-arrow-down-left" style="color:var(--yesil)"></i>Toplam gelir
+            </div>
+            <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em;color:var(--yesil)">
+                {{ income|floatformat:0 }} ₺
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:13px;color:var(--metin-soluk);display:flex;gap:6px;align-items:center">
+                <i class="bi bi-arrow-up-right" style="color:var(--kirmizi)"></i>Toplam gider
+            </div>
+            <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em;color:var(--kirmizi)">
+                {{ expense|floatformat:0 }} ₺
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:13px;color:var(--metin-soluk);display:flex;gap:6px;align-items:center">
+                <i class="bi bi-wallet2"></i>Kalan
+            </div>
+            <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em;
+                        color:{% if remaining < 0 %}var(--kirmizi){% else %}var(--metin){% endif %}">
+                {{ remaining|floatformat:0 }} ₺
+            </div>
+        </div>
+    </div>
 
-<a href="{% url 'transaction_create' budget.id %}">İşlem Ekle</a>
-
-{# href="?month=..." adresin yolunu degistirmez, sadece sorgu kismini yeniler. #}
-<p>
-    <a href="?month={{ prev_month|date:'Y-m' }}">← Önceki ay</a>
-    <strong>{{ selected_month|date:'F Y' }}</strong>
-    <a href="?month={{ next_month|date:'Y-m' }}">Sonraki ay →</a>
-</p>
-
-<h2>Özet</h2>
-<p>Toplam gelir: {{ income }}</p>
-<p>Toplam gider: {{ expense }}</p>
-<p {% if remaining < 0 %}style="color: #b00020;"{% endif %}>Kalan: {{ remaining }}</p>
-
-<h2>Kategori dağılım</h2>
-<ul>
-    {% for row in by_category %}
-        <li>
-            {{ row.category__name }}
-            {{ row.total }}
-        </li>
-    {% endfor %}
-</ul>
-
-{% if budget.kind == 'household' %}
-<h2>Kim ne kadar harcadı</h2>
-<ul>
-    {% for row in by_member %}
-
-        <li>
-            {{ row.created_by__username }}
-            {{ row.total }}
-        </li>
-
-    {% endfor %}
-</ul>
-{% endif %}
-
-<h2>İşlemler</h2>
-<ul>
-    {% for transaction in page_obj %}
-        <li>
-            {{ transaction.date }} -
-            {{ transaction.category.name }} -
-            {{ transaction.amount }} -
-            {{ transaction.get_kind_display }} -
-            {{ transaction.description }}
-
-            {% if transaction.editable %}
-                <a href="{% url 'transaction_edit' transaction.id %}">Düzenle</a>
-                <a href="{% url 'transaction_delete' transaction.id %}">Sil</a>
+    {% comment %}
+        widthratio: Django'nun oran hesaplayan etiketi.
+        {% widthratio gider gelir 100 %} -> giderin gelire orani, yuzde olarak.
+        Gelir 0 ise bolme yapilamaz, o yuzden once {% if income %} diye soruyoruz.
+    {% endcomment %}
+    <div style="display:flex;flex-direction:column;gap:8px">
+        <div style="height:8px;border-radius:999px;background:var(--ayirac);overflow:hidden">
+            {% if income %}
+                <div style="height:100%;border-radius:999px;
+                            width:{% widthratio expense income 100 %}%;
+                            max-width:100%;
+                            background:{% if remaining < 0 %}var(--kirmizi){% else %}var(--lime){% endif %}">
+                </div>
             {% endif %}
-        </li>
-    {% empty %}
-        <li>Bu bütçede henüz işlem yok.</li>
-    {% endfor %}
-</ul>
-
-{# Sayfa baglantilari ?month degerini de tasiyor, yoksa sayfa degisince ay sifirlanir. #}
-{% if page_obj.has_other_pages %}
-    <p>
-        {% if page_obj.has_previous %}
-            <a href="?month={{ selected_month|date:'Y-m' }}&page={{ page_obj.previous_page_number }}">← Önceki sayfa</a>
-        {% endif %}
-
-        Sayfa {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
-
-        {% if page_obj.has_next %}
-            <a href="?month={{ selected_month|date:'Y-m' }}&page={{ page_obj.next_page_number }}">Sonraki sayfa →</a>
-        {% endif %}
-    </p>
-{% endif %}
-
-<h2>Üyeler</h2>
-<ul>
-    {% for membership in memberships %}
-        <li>
-            {{ membership.user.username }} — {{ membership.get_role_display }}
-
-            {# Cikar butonu: sadece sahibe, ve kendi satirinda degil. #}
-            {% if is_owner and membership.user != user %}
-                <form method="post" action="{% url 'budget_remove' budget.id membership.user.id %}">
-                    {% csrf_token %}
-                    <button type="submit">Çıkar</button>
-                </form>
+        </div>
+        <div style="font-size:13px;color:var(--metin-soluk)">
+            {% if income %}
+                Gelirinin %{% widthratio expense income 100 %}'ini harcadın.
+            {% else %}
+                Bu ay henüz gelir girilmemiş.
             {% endif %}
-        </li>
-    {% endfor %}
-</ul>
-{% if not is_owner %}
-<form method="POST" action="{% url 'budget_leave' budget.id %}" >
-    {% csrf_token %}
-    <button type="submit">Ayrıl</button>
-</form>
-{% endif %}
+        </div>
+    </div>
+</div>
 
 
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+
+    {# ---- Islemler ---- #}
+    <section class="kart" style="flex:999 1 460px;min-width:0;overflow:hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;
+                    flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid var(--ayirac)">
+            <div style="font-size:16px;font-weight:600">İşlemler</div>
+
+            {% comment %}
+                Sekmeler. Her biri ayni sayfaya gidiyor, sadece adresin sorgu
+                kismi degisiyor. ?month'u da tasimak zorundayiz, yoksa sekmeye
+                basinca secili ay bu aya doner.
+                Secili sekme beyaz zeminli ve golgeli duruyor.
+            {% endcomment %}
+            <div style="display:flex;gap:4px;background:var(--notr);padding:3px;border-radius:9px">
+                <a href="?month={{ selected_month|date:'Y-m' }}"
+                   class="sekme {% if not selected_kind %}secili{% endif %}">
+                    Tümü <span>{{ count_all }}</span>
+                </a>
+                <a href="?month={{ selected_month|date:'Y-m' }}&kind=income"
+                   class="sekme {% if selected_kind == 'income' %}secili{% endif %}">
+                    Gelir <span>{{ count_income }}</span>
+                </a>
+                <a href="?month={{ selected_month|date:'Y-m' }}&kind=expense"
+                   class="sekme {% if selected_kind == 'expense' %}secili{% endif %}">
+                    Gider <span>{{ count_expense }}</span>
+                </a>
+            </div>
+        </div>
+
+        {% for transaction in page_obj %}
+            <div class="islem-satiri"
+                 style="display:grid;grid-template-columns:48px minmax(0,1fr) auto 76px;gap:14px;
+                        align-items:center;padding:12px 20px;border-bottom:1px solid var(--ayirac)">
+
+                {# Gun / ay kutucugu #}
+                <div style="width:48px;height:48px;border-radius:11px;background:var(--zemin);
+                            display:flex;flex-direction:column;align-items:center;
+                            justify-content:center;line-height:1.1">
+                    <span style="font-size:16px;font-weight:600">{{ transaction.date|date:'j' }}</span>
+                    <span style="font-size:11px;color:var(--metin-soluk)">{{ transaction.date|date:'M' }}</span>
+                </div>
+
+                <div style="min-width:0;display:flex;flex-direction:column;gap:3px">
+                    <div style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600">
+                        <span style="width:8px;height:8px;border-radius:50%;flex:none;
+                                     background:{% if transaction.kind == 'income' %}var(--yesil){% else %}var(--kirmizi){% endif %}"></span>
+                        <span>{{ transaction.category.name }}</span>
+                        <span style="font-size:11px;font-weight:500;color:var(--metin-soluk);
+                                     border:1px solid var(--kenarlik);padding:1px 7px;border-radius:999px">
+                            {{ transaction.get_kind_display }}
+                        </span>
+                    </div>
+                    <div style="font-size:13px;color:var(--metin-soluk);overflow:hidden;
+                                text-overflow:ellipsis;white-space:nowrap">
+                        {% if transaction.description %}{{ transaction.description }} · {% endif %}
+                        {{ transaction.created_by.username|default:'silinmiş kullanıcı' }}
+                    </div>
+                </div>
+
+                <div style="font-size:15px;font-weight:600;white-space:nowrap;text-align:right;
+                            color:{% if transaction.kind == 'income' %}var(--yesil){% else %}var(--kirmizi){% endif %}">
+                    {% if transaction.kind == 'income' %}+{% else %}−{% endif %}{{ transaction.amount|floatformat:0 }} ₺
+                </div>
+
+                <div style="display:flex;justify-content:flex-end;gap:4px">
+                    {% if transaction.editable %}
+                        <a href="{% url 'transaction_edit' transaction.id %}"
+                           class="ikon-dugme" title="Düzenle"><i class="bi bi-pencil"></i></a>
+                        <a href="{% url 'transaction_delete' transaction.id %}"
+                           class="ikon-dugme tehlike" title="Sil"><i class="bi bi-trash3"></i></a>
+                    {% else %}
+                        {# Yetkisi yoksa butonu gizlemek yerine neden olmadigini anlatiyoruz. #}
+                        <span title="Bu işlemi sadece ekleyen kişi ya da bütçe sahibi düzenleyebilir."
+                              style="width:34px;height:34px;display:flex;align-items:center;
+                                     justify-content:center;color:#A3A79D;font-size:14px">
+                            <i class="bi bi-lock"></i>
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+        {% empty %}
+            <div style="padding:48px 20px;display:flex;flex-direction:column;align-items:center;
+                        gap:10px;text-align:center">
+                <div style="width:48px;height:48px;border-radius:12px;background:var(--zemin);
+                            color:var(--metin-soluk);display:flex;align-items:center;
+                            justify-content:center;font-size:20px">
+                    <i class="bi bi-inbox"></i>
+                </div>
+                <div style="font-size:15px;font-weight:600">
+                    {{ selected_month|date:'F Y' }} ayında işlem yok
+                </div>
+                <div style="font-size:13px;color:var(--metin-soluk);max-width:300px">
+                    İlk işlemi ekleyerek bu ayın takibine başlayabilirsin.
+                </div>
+                <a href="{% url 'transaction_create' budget.id %}" class="dugme kucuk"
+                   style="margin-top:6px">
+                    <i class="bi bi-plus-lg"></i>İşlem ekle
+                </a>
+            </div>
+        {% endfor %}
+
+        {# Sayfa baglantilari ?month degerini de tasiyor, yoksa sayfa degisince ay sifirlanir. #}
+        {% if page_obj.has_other_pages %}
+            <div style="display:flex;align-items:center;justify-content:center;gap:12px;
+                        padding:14px 20px">
+                {% if page_obj.has_previous %}
+                    <a href="?month={{ selected_month|date:'Y-m' }}{% if selected_kind %}&kind={{ selected_kind }}{% endif %}&page={{ page_obj.previous_page_number }}"
+                       class="ikon-dugme"><i class="bi bi-chevron-left"></i></a>
+                {% else %}
+                    <span class="ikon-dugme" style="opacity:.35"><i class="bi bi-chevron-left"></i></span>
+                {% endif %}
+
+                <span style="font-size:13px;color:var(--metin-soluk)">
+                    {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+                </span>
+
+                {% if page_obj.has_next %}
+                    <a href="?month={{ selected_month|date:'Y-m' }}{% if selected_kind %}&kind={{ selected_kind }}{% endif %}&page={{ page_obj.next_page_number }}"
+                       class="ikon-dugme"><i class="bi bi-chevron-right"></i></a>
+                {% else %}
+                    <span class="ikon-dugme" style="opacity:.35"><i class="bi bi-chevron-right"></i></span>
+                {% endif %}
+            </div>
+        {% endif %}
+    </section>
+
+
+    <div style="flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:20px">
+
+        {# ---- Gider dagilimi ---- #}
+        <section class="kart" style="padding:18px 20px;display:flex;flex-direction:column;gap:16px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+                <div style="font-size:16px;font-weight:600">Gider dağılımı</div>
+                <div style="font-size:13px;color:var(--metin-soluk)">{{ expense|floatformat:0 }} ₺</div>
+            </div>
+
+            {% if by_category %}
+                {% comment %}
+                    cycle: her donguda listedeki bir sonraki rengi verir, liste bitince basa doner.
+                    Asagida iki ayri dongu var ama ikisi de ayni sirayla donduğu icin
+                    renkler birebir ayni cikiyor.
+                {% endcomment %}
+                <div style="display:flex;height:12px;border-radius:999px;overflow:hidden;gap:2px">
+                    {% for row in by_category %}
+                        <div title="{{ row.category__name }}"
+                             style="height:100%;
+                                    width:{% widthratio row.total expense 100 %}%;
+                                    background:{% cycle '#3B7A1A' '#6FA52F' '#A8D95F' '#2F9580' '#C8A227' '#B4482A' '#7A6FA5' '#8A9584' %}">
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:10px">
+                    {% for row in by_category %}
+                        <div style="display:grid;grid-template-columns:minmax(0,1fr) auto 44px;
+                                    gap:10px;align-items:center;font-size:14px">
+                            <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                                <span style="width:10px;height:10px;border-radius:3px;flex:none;
+                                             background:{% cycle '#3B7A1A' '#6FA52F' '#A8D95F' '#2F9580' '#C8A227' '#B4482A' '#7A6FA5' '#8A9584' %}"></span>
+                                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                                    {{ row.category__name }}
+                                </span>
+                            </div>
+                            <span style="font-weight:600">{{ row.total|floatformat:0 }} ₺</span>
+                            <span style="font-size:12px;color:var(--metin-soluk);text-align:right">
+                                %{% widthratio row.total expense 100 %}
+                            </span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div style="font-size:13px;color:var(--metin-soluk)">Bu ay gider yok.</div>
+            {% endif %}
+        </section>
+
+
+        {% if budget.kind == 'household' %}
+            {# ---- Kim ne kadar harcadi ---- #}
+            <section class="kart" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+                <div style="font-size:16px;font-weight:600">Kim ne kadar harcadı</div>
+
+                {% for row in by_member %}
+                    <div style="display:flex;flex-direction:column;gap:6px">
+                        <div style="display:flex;align-items:center;gap:10px;font-size:14px">
+                            <span class="avatar" style="width:26px;height:26px;font-size:11px;
+                                       background:{% cycle '#2F9580' '#B4482A' '#3B7A1A' '#7A6FA5' '#C8A227' as uyeRenk %}">
+                                {{ row.created_by__username|default:'?'|first|upper }}
+                            </span>
+                            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+                                         white-space:nowrap">
+                                {{ row.created_by__username|default:'silinmiş kullanıcı' }}
+                            </span>
+                            <span style="font-weight:600">{{ row.total|floatformat:0 }} ₺</span>
+                        </div>
+                        <div style="height:4px;border-radius:999px;background:var(--ayirac);
+                                    margin-left:36px;overflow:hidden">
+                            <div style="height:100%;border-radius:999px;
+                                        width:{% widthratio row.total expense 100 %}%;
+                                        background:{{ uyeRenk }}"></div>
+                        </div>
+                    </div>
+                {% empty %}
+                    <div style="font-size:13px;color:var(--metin-soluk)">Bu ay gider yok.</div>
+                {% endfor %}
+            </section>
+
+
+            {# ---- Uyeler ---- #}
+            <section class="kart" style="overflow:hidden">
+                <div style="display:flex;justify-content:space-between;align-items:center;
+                            padding:18px 20px 10px">
+                    <div style="font-size:16px;font-weight:600">Üyeler</div>
+                    <div style="font-size:13px;color:var(--metin-soluk)">
+                        {{ memberships|length }} kişi
+                    </div>
+                </div>
+
+                {% for membership in memberships %}
+                    <div style="display:flex;align-items:center;gap:10px;padding:8px 20px;font-size:14px">
+                        <span class="avatar" style="width:32px;height:32px;font-size:13px;
+                                   background:{% cycle '#2F9580' '#B4482A' '#3B7A1A' '#7A6FA5' '#C8A227' %}">
+                            {{ membership.user.username|first|upper }}
+                        </span>
+                        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+                                     white-space:nowrap">
+                            {{ membership.user.username }}
+                            {% if membership.user == user %}
+                                <span style="color:var(--metin-soluk)">(sen)</span>
+                            {% endif %}
+                        </span>
+                        <span style="font-size:12px;color:var(--metin-soluk)">
+                            {{ membership.get_role_display }}
+                        </span>
+
+                        {# Cikar butonu: sadece sahibe, ve kendi satirinda degil. #}
+                        {% if is_owner and membership.user != user %}
+                            <form method="post"
+                                  action="{% url 'budget_remove' budget.id membership.user.id %}"
+                                  style="margin:0"
+                                  data-onay-baslik="Üyeyi çıkar"
+                                  data-onay-dugme="Evet, çıkar"
+                                  data-onay="{{ membership.user.username }} adlı üyeyi bu bütçeden çıkarmak üzeresin. Girdiği işlemler silinmez, bütçede kalmaya devam eder.">
+                                {% csrf_token %}
+                                <button type="submit" class="ikon-dugme tehlike"
+                                        title="Bütçeden çıkar" style="width:30px;height:30px">
+                                    <i class="bi bi-person-dash"></i>
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                <div style="padding:12px 20px 18px;margin-top:6px;border-top:1px solid var(--ayirac)">
+                    {% if is_owner %}
+                        <div style="font-size:13px;font-weight:600;color:var(--etiket);
+                                    margin-bottom:8px">Üye davet et</div>
+                        <div style="display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;
+                                    border-radius:12px;background:var(--zemin)">
+                            <div id="davetKodu"
+                                 style="flex:1;font-family:ui-monospace,Menlo,monospace;
+                                        font-size:20px;font-weight:600;letter-spacing:.18em">
+                                {{ budget.invite_code }}
+                            </div>
+                            <button type="button" id="kopyalaDugmesi" class="dugme kucuk"
+                                    style="border:0;background:var(--gece);color:#fff">
+                                <i class="bi bi-clipboard"></i><span>Kopyala</span>
+                            </button>
+                        </div>
+                        <div style="font-size:12px;color:var(--metin-soluk);margin-top:8px">
+                            Kodu paylaş; karşı taraf menüden “Kodla katıl”ı seçip bu kodu girsin.
+                        </div>
+                    {% else %}
+                        <form method="post" action="{% url 'budget_leave' budget.id %}" style="margin:0"
+                              data-onay-baslik="Bütçeden ayrıl"
+                              data-onay-dugme="Evet, ayrıl"
+                              data-onay="{{ budget.name }} bütçesinden ayrılmak üzeresin. Bu bütçeyi artık göremezsin; tekrar girmek için davet kodu gerekir.">
+                            {% csrf_token %}
+                            <button type="submit" class="dugme" style="width:100%;color:var(--kirmizi)">
+                                <i class="bi bi-box-arrow-left"></i>Bütçeden ayrıl
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </section>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+    .islem-satiri:hover { background: #FAFAF7; }
+
+    .sekme {
+        height: 30px; padding: 0 12px;
+        border-radius: 7px;
+        font-size: 13px; font-weight: 500;
+        display: flex; gap: 6px; align-items: center;
+        color: var(--metin-soluk); text-decoration: none;
+    }
+    .sekme:hover { color: var(--metin); text-decoration: none; }
+    .sekme span { font-size: 12px; color: var(--metin-soluk); }
+
+    /* Secili sekme: beyaz zemin + hafif golge, kagit gibi one cikiyor. */
+    .sekme.secili {
+        background: var(--kart); color: var(--metin);
+        box-shadow: 0 1px 2px rgba(20,24,18,.10);
+    }
+</style>
+
+{% endblock %}
+
+
+{% block extra_js %}
+<script>
+    // ---- Davet kodunu panoya kopyala ----
+    const kopyalaDugmesi = document.getElementById('kopyalaDugmesi');
+    if (kopyalaDugmesi) {
+        kopyalaDugmesi.addEventListener('click', function () {
+            const kod = document.getElementById('davetKodu').textContent.trim();
+            // navigator.clipboard = tarayicinin pano (kopyala-yapistir) servisi.
+            navigator.clipboard.writeText(kod).then(function () {
+                kopyalaDugmesi.innerHTML = '<i class="bi bi-check-lg"></i><span>Kopyalandı</span>';
+                setTimeout(function () {
+                    kopyalaDugmesi.innerHTML = '<i class="bi bi-clipboard"></i><span>Kopyala</span>';
+                }, 2000);
+            });
+        });
+    }
+</script>
 {% endblock %}

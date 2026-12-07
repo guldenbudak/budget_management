@@ -1,18 +1,59 @@
 {% extends 'base.html' %}
+{% block title %}İşlemi sil · Bütçe Takip{% endblock %}
 {% block content %}
 
-<h1>İşlemi sil</h1>
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'budget_detail' transaction.budget_id %}">{{ transaction.budget.name }}</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>İşlemi sil</span>
+</div>
 
-<p>Bu işlemi silmek istediğine emin misin?</p>
+<div style="max-width:440px">
+<div class="kart kart-golge">
+    <div style="padding:26px 24px 8px;display:flex;flex-direction:column;gap:14px">
+        <div style="width:44px;height:44px;border-radius:12px;background:var(--kirmizi-acik);
+                    color:var(--kirmizi);display:flex;align-items:center;
+                    justify-content:center;font-size:20px">
+            <i class="bi bi-trash3"></i>
+        </div>
+        <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em">İşlemi sil</div>
+        <div style="font-size:14px;line-height:1.55;color:var(--etiket)">
+            Bu işlemi silmek üzeresin. Bu geri alınamaz.
+        </div>
 
-<p><strong>{{ transaction }}</strong></p>
+        <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;
+                    border-radius:12px;background:var(--zemin)">
+            <div style="width:44px;height:44px;border-radius:11px;background:var(--kart);
+                        display:flex;flex-direction:column;align-items:center;
+                        justify-content:center;line-height:1.1;flex:none">
+                <span style="font-size:15px;font-weight:600">{{ transaction.date|date:'j' }}</span>
+                <span style="font-size:10px;color:var(--metin-soluk)">{{ transaction.date|date:'M' }}</span>
+            </div>
+            <div style="flex:1;min-width:0">
+                <div style="font-size:14px;font-weight:600">{{ transaction.category.name }}</div>
+                <div style="font-size:13px;color:var(--metin-soluk);overflow:hidden;
+                            text-overflow:ellipsis;white-space:nowrap">
+                    {{ transaction.description|default:'Açıklama yok' }}
+                </div>
+            </div>
+            <div style="font-weight:600;white-space:nowrap;
+                        color:{% if transaction.kind == 'income' %}var(--yesil){% else %}var(--kirmizi){% endif %}">
+                {% if transaction.kind == 'income' %}+{% else %}−{% endif %}{{ transaction.amount|floatformat:0 }} ₺
+            </div>
+        </div>
+    </div>
 
-
-<form method="post">
-    {% csrf_token %}
-    <button type="submit">Sil</button>
-</form>
-
-<p><a href="{% url 'budget_detail' transaction.budget_id %}">Vazgeç</a></p>
+    {# Silme islemi POST ile yapiliyor; GET ile silinemez. #}
+    <form method="post">
+        {% csrf_token %}
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:18px 24px 22px">
+            <a href="{% url 'budget_detail' transaction.budget_id %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme tehlike">Evet, sil</button>
+        </div>
+    </form>
+</div>
+</div>
 
 {% endblock %}

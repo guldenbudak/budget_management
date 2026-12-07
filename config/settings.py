@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 import os
 from pathlib import Path
 
+from django.contrib import messages
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -121,6 +122,9 @@ TIME_ZONE = 'Europe/Istanbul'
 
 USE_I18N = True
 
+# Sayilari Turkce bicimiyle yaz: 60500 -> 60.500
+USE_THOUSAND_SEPARATOR = True
+
 USE_TZ = True
 
 
@@ -141,3 +145,14 @@ LOGIN_REDIRECT_URL = 'dashboard'
 
 # Cikis yapinca buraya yollanir.
 LOGOUT_REDIRECT_URL = 'login'
+
+
+# Mesaj etiketleri
+# https://docs.djangoproject.com/en/6.0/ref/settings/#message-tags
+
+# Django hata mesajina 'error' etiketi veriyor, Bootstrap ise kirmizi kutuyu
+# 'danger' diye biliyor. Isimleri burada eslestiriyoruz ki template'te
+# alert-danger ciksin.
+MESSAGE_TAGS = {
+    messages.ERROR: 'danger',
+}

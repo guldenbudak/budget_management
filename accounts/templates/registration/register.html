@@ -1,19 +1,61 @@
-<style>
-  .errorlist { color: #b00020; }
-</style>
+{% extends 'base.html' %}
+{% block title %}Kayıt Ol · Bütçe Takip{% endblock %}
 
-<h1>Kayıt Ol</h1>
+{% block auth_content %}
 
-<!-- method="post" = sifre gonderiyoruz. GET olsaydi sifre adres cubuginda gorunur
-     ve tarayici gecmisine yazilirdi. csrf_token olmadan Django formu reddeder. -->
-<form method="post">
-  {% csrf_token %}
+<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;
+            padding:32px 16px">
+    <div style="width:100%;max-width:400px;display:flex;flex-direction:column;gap:24px">
 
-  <!-- form.as_p = RegisterForm'un dort alanini (kullanici adi, e-posta ve iki
-       sifre) hata mesajlariyla birlikte Django kendisi bassin. -->
-  {{ form.as_p }}
+        <div style="display:flex;align-items:center;gap:10px;justify-content:center">
+            <div class="rozet-kare" style="width:36px;height:36px;border-radius:10px;
+                                           background:var(--gece);color:var(--lime);font-size:19px">₺</div>
+            <div style="font-weight:600;font-size:18px;letter-spacing:-0.01em">Bütçe Takip</div>
+        </div>
 
-  <button type="submit">Kayıt Ol</button>
-</form>
+        <div class="kart kart-golge" style="padding:28px;display:flex;
+                                            flex-direction:column;gap:18px">
+            <div style="display:flex;flex-direction:column;gap:4px">
+                <div style="font-size:22px;font-weight:600;letter-spacing:-0.02em">Kayıt ol</div>
+                <div style="font-size:14px;color:var(--metin-soluk)">
+                    Hesabını aç, kişisel bütçen otomatik oluşsun.
+                </div>
+            </div>
 
-<p>Zaten hesabın var mı? <a href="{% url 'login' %}">Giriş yap</a></p>
+            <form method="post" style="display:flex;flex-direction:column;gap:16px">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div style="font-size:13px;color:var(--kirmizi);display:flex;gap:8px;
+                                align-items:flex-start;background:var(--kirmizi-acik);
+                                padding:12px 14px;border-radius:10px">
+                        <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
+                        <div>{% for hata in form.non_field_errors %}{{ hata }}{% endfor %}</div>
+                    </div>
+                {% endif %}
+
+                {# Dort alan var; hepsini tek tek yazmak yerine donguyle basiyoruz. #}
+                {% for alan in form %}
+                    <div style="display:flex;flex-direction:column;gap:6px">
+                        <label for="{{ alan.id_for_label }}">{{ alan.label }}</label>
+                        {{ alan }}
+                        {{ alan.errors }}
+                        {% if alan.help_text %}
+                            <span class="helptext">{{ alan.help_text|safe }}</span>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                <button type="submit" class="dugme birincil" style="height:46px;width:100%">
+                    Kayıt ol
+                </button>
+            </form>
+        </div>
+
+        <div style="text-align:center;font-size:14px;color:var(--metin-soluk)">
+            Zaten hesabın var mı? <a href="{% url 'login' %}" style="font-weight:600">Giriş yap</a>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
