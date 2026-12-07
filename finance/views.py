@@ -7,16 +7,31 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
 from django.db.transaction import atomic
 
-from .forms import TransactionForm, BudgetForm, JoinBudgetForm
+from .forms import TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm
 from .models import Membership, Budget
 from .utils import get_user_budget, get_editable_transaction
-from django.db.models import Sum
+from django.db.models import Sum, Q
 from .models import MoneyKind
 
 
 @login_required
 def dashboard(request):
-    return render(request, 'finance/dashboard.html', {'budgets': request.user.budgets.all()})
+    bu_ay = date.today().replace(day=1)
+
+    budgets = request.user.budgets.annotate(
+        income=Sum('transactions__amount',
+                   filter=Q(transactions__kind=MoneyKind.INCOME, transactions__date__year=bu_ay.year,
+                            transactions__date__month=bu_ay.month)),
+        expense=Sum('transactions__amount',
+                    filter=Q(transactions__kind=MoneyKind.EXPENSE, transactions__date__year=bu_ay.year,
+                             transactions__date__month=bu_ay.month)), )
+
+    for budget in budgets:
+        budget.income = budget.income or 0
+        budget.expense = budget.expense or 0
+        budget.remaining = budget.income - budget.expense
+
+    return render(request, 'finance/dashboard.html', {'budgets': budgets})
 
 
 @login_required
@@ -34,9 +49,20 @@ def budget_detail(request, budget_id):
     tx_qs = (budget.transactions
              .filter(date__year=selected_month.year, date__month=selected_month.month)
              .select_related('category', 'created_by', 'budget'))
+    selected_kind = request.GET.get('kind', '', )
+    shown = tx_qs
+    if selected_kind in (MoneyKind.EXPENSE, MoneyKind.INCOME):
+        shown = tx_qs.filter(kind=selected_kind)
+
+    # Sekmelerin yanindaki sayilar. Hepsi shown degil tx_qs uzerinden:
+    # "Gelir" sekmesindeyken bile "Gider (3)" yazmasi gerekiyor.
+    count_all = tx_qs.count()
+    count_income = tx_qs.filter(kind=MoneyKind.INCOME).count()
+    count_expense = tx_qs.filter(kind=MoneyKind.EXPENSE).count()
+
     # Sayfa basina 20 islem. get_page bozuk ya da asiri sayfa numarasini
     # kendisi duzeltir: 'abc' gelirse 1. sayfa, 999 gelirse son sayfa.
-    page_obj = Paginator(tx_qs, 20).get_page(request.GET.get('page'))
+    page_obj = Paginator(shown, 20).get_page(request.GET.get('page'))
 
     # Template'ten can_edit(user) cagrilamiyor (parametre gonderilemiyor),
     # o yuzden sonucu burada hesaplayip her islemin uzerine yaziyoruz.
@@ -73,6 +99,10 @@ def budget_detail(request, budget_id):
                    'remaining': remaining,
                    'by_category': by_category,
                    'by_member': by_member,
+                   'selected_kind': selected_kind,
+                   'count_all': count_all,
+                   'count_income': count_income,
+                   'count_expense': count_expense,
                    'selected_month': selected_month,
                    'prev_month': prev_month,
                    'next_month': next_month, }
@@ -119,6 +149,24 @@ def transaction_delete(request, transaction_id):
         messages.success(request, 'İşlem silindi.')
         return redirect('budget_detail', budget_id)
     return render(request, 'finance/transaction_confirm_delete.html', {'transaction': transaction})
+
+
+@login_required
+def category_create(request, budget_id):
+    """Kullanici kendi kategorisini ekler (orn. "Kredi kartı")."""
+    budget = get_user_budget(request.user, budget_id)
+    if request.method == 'POST':
+        form = CategoryForm(request.POST, budget=budget)
+        if form.is_valid():
+            category = form.save(commit=False)
+            category.budget = budget
+            category.save()
+            messages.success(request, f'"{category.name}" kategorisi eklendi.')
+            return redirect('transaction_create', budget.id)
+    else:
+        form = CategoryForm(budget=budget)
+    return render(request, 'finance/category_form.html',
+                  {'form': form, 'budget': budget})
 
 
 @login_required
