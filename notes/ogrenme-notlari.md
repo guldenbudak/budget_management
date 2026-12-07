@@ -22,7 +22,11 @@ Bu dosyayı **ben** (Gülden) dolduruyorum. Kural: her takıldığım hatayı bu
 1. Kullanıcı `/transactions/add/` adresine gidince önce ____ dosyası, sonra ____
    fonksiyonu, sonra ____ template'i çalışır.
 
-   **Cevabım:** (henüz yazmadım — urls / views / template zinciri)
+   **Cevabım:** Önce `urls.py` dosyasına bakar (adresi hangi fonksiyona
+   götüreceğini orada bulur), sonra `views.py`'deki fonksiyon çalışır, en
+   sonda template basılır. Form da bu arada devreye giriyor: view önce
+   `TransactionForm`'u kuruyor, sonra onu template'e gönderiyor. Yani form
+   zincirin bir halkası değil, view'ın elindeki malzeme.
 
 2. `makemigrations` ile `migrate` arasındaki fark nedir? Hangisi veritabanına dokunur?
 
