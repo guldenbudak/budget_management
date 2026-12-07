@@ -52,7 +52,23 @@ bir değişiklik yapmak istedi ama yetkisi yok çünkü ekleyen o
 değil bütçe sahibi o değil bu gibi durumlarda 403 hatası alır
 veri var ama düzenleme yetkin yok.
 
-404 : bu hata türünde ise kullanıcı giriş yapmamış urlden
-deniyor olabilir bilmiyoruz bilgi vermemiz güvenlik
+404 : bu hata türünde ise kullanıcı giriş yapmış ama o bütçenin
+üyesi değil, url'den deniyor olabilir. Bilgi vermemiz güvenlik
 açısından zararlı olduğu için böyle bir veri yok diyoruz
-değiştirmek istediği kısım için .
+değiştirmek istediği kısım için.
+
+(Giriş yapmamış kişi zaten 404 görmez — @login_required onu
+giriş sayfasına yönlendirir, view'a hiç ulaşamaz.)
+
+Zaten üye olduğun bütçenin kodunu tekrar girersen ne olur?
+-- hata mesajı alırsın bizim yazdığımız planlı mesajı alırsın sayfa çökmez.
+
+
+Yanlış kod girilirse ne olur?
+-- yanlış kod girilirse de aynı şey olur hata mesajı alır sayfa çökmez
+
+Ayrılan kişinin işlemleri ne olacak, gerekçen ne? 
+-- ayrılan kişinin işlemleri aynı şekilde kalmaya devam edicek
+nedeni de eğer silersek harcadığı ksımı bütçede sıkıntı 
+oluşur açık çıkar kişiyi silersek kimin harcama yaptığı 
+bilgisi eksik olur .
