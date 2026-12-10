@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% block title %}Genel bakış · Bütçe Takip{% endblock %}
+{% block content %}
+
+<div class="ust-satir" style="margin-bottom:28px">
+    <div style="display:flex;flex-direction:column;gap:4px">
+        <div style="font-size:13px;color:var(--metin-soluk)">Bütçelerine genel bakış</div>
+        <h1 class="sayfa-basligi">Hoş geldin, {{ user.username }}</h1>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a href="{% url 'budget_join' %}" class="dugme">
+            <i class="bi bi-key"></i>Bütçeye katıl
+        </a>
+        <a href="{% url 'budget_create' %}" class="dugme birincil">
+            <i class="bi bi-plus-lg"></i>Yeni ev bütçesi
+        </a>
+    </div>
+</div>
+
+{# auto-fill + minmax: ekran genisledikce kartlar kendiliginden yan yana diziliyor. #}
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px">
+    {% for budget in budgets %}
+        <a href="{% url 'budget_detail' budget.id %}" class="kart kart-golge butce-karti"
+           style="padding:20px;display:flex;flex-direction:column;gap:18px;color:var(--metin)">
+
+            <div style="display:flex;align-items:center;gap:12px;width:100%">
+                <div style="width:40px;height:40px;border-radius:11px;background:var(--yesil-acik);
+                            color:var(--yesil);display:flex;align-items:center;
+                            justify-content:center;font-size:18px">
+                    {% if budget.kind == 'household' %}
+                        <i class="bi bi-house-door"></i>
+                    {% else %}
+                        <i class="bi bi-person"></i>
+                    {% endif %}
+                </div>
+
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                    <div style="font-size:16px;font-weight:600;overflow:hidden;
+                                text-overflow:ellipsis;white-space:nowrap">{{ budget.name }}</div>
+                    <div style="font-size:12px;color:var(--metin-soluk)">
+                        {% if budget.kind == 'household' %}
+                            {{ budget.memberships.count }} üye
+                        {% else %}
+                            Sadece sen
+                        {% endif %}
+                    </div>
+                </div>
+
+                <span class="rozet">
+                    {% if budget.kind == 'household' %}Ev{% else %}Kişisel{% endif %}
+                </span>
+            </div>
+
+            {# ---- Bu ayin durumu ---- #}
+            <div style="display:flex;flex-direction:column;gap:6px;width:100%">
+                <div style="font-size:12px;color:var(--metin-soluk)">Bu ay kalan</div>
+                <div style="font-size:26px;font-weight:600;letter-spacing:-0.02em;
+                            color:{% if budget.remaining < 0 %}var(--kirmizi){% else %}var(--metin){% endif %}">
+                    {{ budget.remaining|floatformat:0 }} ₺
+                </div>
+
+                {% comment %}
+                    Cubugun genisligi = giderin gelire orani.
+                    Gelir 0 ise bolme yapilamaz, o yuzden once soruyoruz.
+                {% endcomment %}
+                <div style="height:6px;border-radius:999px;background:var(--ayirac);overflow:hidden">
+                    {% if budget.income %}
+                        <div style="height:100%;border-radius:999px;max-width:100%;
+                                    width:{% widthratio budget.expense budget.income 100 %}%;
+                                    background:{% if budget.remaining < 0 %}var(--kirmizi){% else %}var(--lime){% endif %}">
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div style="font-size:12px;color:var(--metin-soluk)">
+                    {% if budget.income %}
+                        Gelirinin %{% widthratio budget.expense budget.income 100 %}'ini harcadın
+                    {% elif budget.expense %}
+                        Bu ay gelir girilmemiş
+                    {% else %}
+                        Bu ay henüz işlem yok
+                    {% endif %}
+                </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;
+                        padding-top:14px;border-top:1px solid var(--ayirac)">
+                <div style="display:flex;flex-direction:column;gap:2px">
+                    <span style="font-size:12px;color:var(--metin-soluk)">Gelir</span>
+                    <span style="font-size:14px;font-weight:600;color:var(--yesil)">
+                        {{ budget.income|floatformat:0 }} ₺
+                    </span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:2px">
+                    <span style="font-size:12px;color:var(--metin-soluk)">Gider</span>
+                    <span style="font-size:14px;font-weight:600;color:var(--kirmizi)">
+                        {{ budget.expense|floatformat:0 }} ₺
+                    </span>
+                </div>
+            </div>
+        </a>
+    {% empty %}
+        <div class="kart" style="padding:48px 20px;display:flex;flex-direction:column;
+                                 align-items:center;gap:10px;text-align:center">
+            <div style="width:48px;height:48px;border-radius:12px;background:var(--zemin);
+                        color:var(--metin-soluk);display:flex;align-items:center;
+                        justify-content:center;font-size:20px">
+                <i class="bi bi-inbox"></i>
+            </div>
+            <div style="font-size:15px;font-weight:600">Henüz bir bütçen yok.</div>
+            <div style="font-size:13px;color:var(--metin-soluk);max-width:300px">
+                Yeni bir ev bütçesi açabilir ya da davet koduyla var olan bir bütçeye katılabilirsin.
+            </div>
+        </div>
+    {% endfor %}
+</div>
+
+<style>
+    /* Kartin uzerine gelince hafifce yukselmis gibi dursun. */
+    .butce-karti {
+        text-decoration: none;
+        transition: box-shadow .15s, border-color .15s;
+    }
+    .butce-karti:hover {
+        border-color: #C9CCBF;
+        box-shadow: 0 6px 20px rgba(20,24,18,.08);
+        text-decoration: none;
+        color: var(--metin);
+    }
+</style>
+
+{% endblock %}

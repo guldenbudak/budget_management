@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Bütçeye katıl · Bütçe Takip{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>Bütçeye katıl</span>
+</div>
+
+<div style="max-width:480px">
+<div class="kart kart-golge">
+    <div style="padding:22px 24px 0;font-size:19px;font-weight:600;letter-spacing:-0.01em">
+        Bütçeye katıl
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="padding:12px 24px 20px;display:flex;flex-direction:column;gap:16px">
+            <div style="font-size:14px;line-height:1.55;color:var(--etiket)">
+                Ev bütçesinin sahibinden aldığın 8 karakterlik davet kodunu gir.
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.invite_code.id_for_label }}">Davet kodu</label>
+                <div class="kod-kutusu">{{ form.invite_code }}</div>
+                {{ form.invite_code.errors }}
+            </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            <a href="{% url 'dashboard' %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme birincil">Katıl</button>
+        </div>
+    </form>
+</div>
+</div>
+
+<style>
+    /* Davet kodu tasarimda iri ve harfleri aralikli duruyor. */
+    .kod-kutusu input {
+        height: 52px !important; padding: 0 16px !important;
+        border-radius: 12px !important;
+        font-size: 22px !important;
+        font-family: ui-monospace, Menlo, monospace !important;
+        letter-spacing: .2em;
+    }
+</style>
+
+{% endblock %}

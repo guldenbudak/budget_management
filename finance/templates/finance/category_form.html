@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Yeni kategori · Bütçe Takip{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'budget_detail' budget.id %}">{{ budget.name }}</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>Yeni kategori</span>
+</div>
+
+<div style="max-width:480px">
+<div class="kart kart-golge">
+    <div style="padding:22px 24px 0;display:flex;flex-direction:column;gap:2px">
+        <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em">Yeni kategori</div>
+        <div style="font-size:13px;color:var(--metin-soluk)">{{ budget.name }}</div>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="padding:12px 24px 20px;display:flex;flex-direction:column;gap:16px">
+            <div style="font-size:14px;line-height:1.55;color:var(--etiket)">
+                Varsayılan kategoriler yetmiyorsa kendi kategorini ekleyebilirsin —
+                örneğin “Kredi kartı” ya da “Spor salonu”. Sadece bu bütçede görünür.
+            </div>
+
+            {% if form.non_field_errors %}
+                <div style="font-size:13px;color:var(--kirmizi);display:flex;gap:8px;
+                            align-items:flex-start;background:var(--kirmizi-acik);
+                            padding:12px 14px;border-radius:10px">
+                    <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
+                    <div>{% for hata in form.non_field_errors %}{{ hata }}{% endfor %}</div>
+                </div>
+            {% endif %}
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+                {{ form.name }}
+                {{ form.name.errors }}
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.kind.id_for_label }}">{{ form.kind.label }}</label>
+                {{ form.kind }}
+                {{ form.kind.errors }}
+                <span class="helptext">
+                    Gider kategorisi sadece gider işlemlerinde, gelir kategorisi
+                    sadece gelir işlemlerinde çıkar.
+                </span>
+            </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            <a href="{% url 'transaction_create' budget.id %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme birincil">
+                <i class="bi bi-check-lg"></i>Ekle
+            </button>
+        </div>
+    </form>
+</div>
+</div>
+
+{% endblock %}

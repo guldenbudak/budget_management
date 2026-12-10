@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Yeni ev bütçesi · Bütçe Takip{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>Yeni ev bütçesi</span>
+</div>
+
+<div style="max-width:480px">
+<div class="kart kart-golge">
+    <div style="padding:22px 24px 0;font-size:19px;font-weight:600;letter-spacing:-0.01em">
+        Yeni ev bütçesi
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="padding:12px 24px 20px;display:flex;flex-direction:column;gap:16px">
+            <div style="font-size:14px;line-height:1.55;color:var(--etiket)">
+                Ev arkadaşlarınla ya da ailenle ortak harcamaları birlikte takip edin.
+                Oluşturduktan sonra davet koduyla üye ekleyebilirsin.
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.name.id_for_label }}">Bütçe adı</label>
+                {{ form.name }}
+                {{ form.name.errors }}
+            </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            <a href="{% url 'dashboard' %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme birincil">Oluştur</button>
+        </div>
+    </form>
+</div>
+</div>
+
+{% endblock %}

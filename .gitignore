@@ -34,3 +34,6 @@ dist/
 
 # macOS
 .DS_Store
+
+# collectstatic ciktisi - sunucuda uretilir, repoda durmaz
+staticfiles/

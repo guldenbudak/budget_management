@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Bütçe Takip{% endblock %}</title>
+
+    {# Yazi tipi ve ikonlar CDN'den geliyor: proje icine dosya indirmiyoruz. #}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap"
+          rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css"
+          rel="stylesheet">
+
+    <style>
+    {% comment %}
+        ---- Renk paleti ----
+        Tasarimdaki renkler tek yerde isimlendirildi. Her kural var(--isim)
+        kullaniyor; rengi degistirmek icin sadece burayi degistirmek yetiyor.
+    {% endcomment %}
+    :root {
+        --zemin:        #F4F4EF;   /* sayfa arka plani */
+        --kart:         #FFFFFF;
+        --kenarlik:     #E4E5DE;
+        --ayirac:       #EEEFE9;   /* kart icindeki ince cizgiler */
+        --notr:         #F0F1EB;   /* pasif buton / sekme zemini */
+        --metin:        #17191A;
+        --metin-soluk:  #5F645C;
+        --etiket:       #3A3E38;
+
+        --lime:         #A8D95F;   /* ana buton */
+        --lime-koyu:    #9BCB52;   /* ana buton uzerine gelince */
+        --lime-ustu:    #10150F;   /* lime zemin uzerindeki yazi */
+        --yesil:        #3B7A1A;   /* gelir, baglantilar */
+        --yesil-koyu:   #2E5C14;
+        --yesil-acik:   #EEF5E2;   /* yesil rozet zemini */
+        --kirmizi:      #B4482A;   /* gider, tehlike */
+        --kirmizi-acik: #FBEAE3;
+
+        --gece:         #121712;   /* sol menu */
+        --gece-yazi:    #E3E9DC;
+        --gece-soluk:   #B9C2B2;
+        --gece-baslik:  #8A9584;
+
+        --girdi-kenar:  #DADCD3;
+        --odak:         #6FA52F;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; background: var(--zemin); }
+
+    body {
+        font-family: 'Onest', system-ui, sans-serif;
+        color: var(--metin);
+        -webkit-font-smoothing: antialiased;
+        /* tabular-nums: rakamlar esit genislikte olur, tutarlar alt alta hizali durur. */
+        font-variant-numeric: tabular-nums;
+    }
+
+    a { color: var(--yesil); text-decoration: none; }
+    a:hover { color: var(--yesil-koyu); text-decoration: underline; }
+
+    input, button, textarea, select { font-family: inherit; }
+    button { cursor: pointer; }
+
+    /* ---- Sayfa iskeleti ---- */
+    .kabuk { display: flex; min-height: 100vh; }
+
+    .ana { flex: 1; min-width: 0; padding: 28px clamp(16px, 3vw, 40px) 64px; }
+    .ana-ic { max-width: 1180px; margin: 0 auto; }
+
+    /* ---- Sol menu ---- */
+    .kenar {
+        width: 248px; flex: none;
+        background: var(--gece); color: var(--gece-yazi);
+        display: flex; flex-direction: column;
+        padding: 20px 12px;
+        position: sticky; top: 0; height: 100vh; overflow: auto;
+    }
+    .kenar-logo { display: flex; align-items: center; gap: 10px; padding: 4px 10px 22px; }
+    .rozet-kare {
+        width: 32px; height: 32px; border-radius: 9px;
+        background: var(--lime); color: var(--lime-ustu);
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 700; font-size: 17px;
+    }
+    .kenar-baslik {
+        font-size: 11px; font-weight: 600; letter-spacing: .08em;
+        text-transform: uppercase; color: var(--gece-baslik);
+        padding: 20px 10px 8px;
+    }
+    .kenar-link {
+        display: flex; align-items: center; gap: 10px;
+        height: 40px; padding: 0 10px;
+        border: 0; border-radius: 9px;
+        font-size: 14px; font-weight: 500;
+        background: transparent; color: var(--gece-soluk);
+        text-decoration: none; width: 100%; text-align: left;
+    }
+    .kenar-link:hover { background: rgba(255,255,255,.07); color: #fff; text-decoration: none; }
+    .kenar-link.secili { background: rgba(255,255,255,.1); color: #fff; }
+    .kenar-link span {
+        flex: 1; min-width: 0; overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap;
+    }
+    .kenar-alt {
+        display: flex; flex-direction: column; gap: 2px;
+        margin-top: 10px; padding-top: 10px;
+        border-top: 1px solid rgba(255,255,255,.08);
+    }
+    .kenar-link.vurgu { color: var(--lime); font-size: 13px; height: 38px; }
+    .kenar-link.vurgu:hover { background: rgba(168,217,95,.1); color: var(--lime); }
+    .kenar-kullanici {
+        display: flex; align-items: center; gap: 10px;
+        padding: 12px 10px 4px;
+        border-top: 1px solid rgba(255,255,255,.08);
+    }
+
+    /* ---- Baş harf yuvarlagi ---- */
+    .avatar {
+        border-radius: 50%; flex: none; color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        font-weight: 600;
+    }
+
+    /* ---- Kartlar ---- */
+    .kart {
+        background: var(--kart);
+        border: 1px solid var(--kenarlik);
+        border-radius: 16px;
+    }
+    .kart-golge { box-shadow: 0 1px 2px rgba(20,24,18,.04); }
+
+    .sayfa-basligi {
+        margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em;
+    }
+    .ust-satir {
+        display: flex; flex-wrap: wrap; align-items: flex-end;
+        justify-content: space-between; gap: 16px; margin-bottom: 24px;
+    }
+    .iz { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--metin-soluk); }
+    .iz a { color: var(--metin-soluk); }
+    .iz a:hover { color: var(--metin); }
+
+    /* ---- Rozetler ---- */
+    .rozet {
+        font-size: 12px; font-weight: 500;
+        padding: 3px 10px; border-radius: 999px;
+        background: var(--notr); color: var(--etiket);
+        display: inline-flex; gap: 6px; align-items: center;
+    }
+    .rozet.yesil { background: var(--yesil-acik); color: var(--yesil-koyu); }
+
+    /* ---- Butonlar ---- */
+    .dugme {
+        height: 42px; padding: 0 16px;
+        border: 1px solid var(--girdi-kenar); border-radius: 10px;
+        background: var(--kart); color: var(--metin);
+        font-size: 14px; font-weight: 500;
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        text-decoration: none;
+    }
+    .dugme:hover { background: var(--notr); color: var(--metin); text-decoration: none; }
+
+    .dugme.birincil {
+        border: 0; background: var(--lime); color: var(--lime-ustu); font-weight: 600;
+    }
+    .dugme.birincil:hover { background: var(--lime-koyu); color: var(--lime-ustu); }
+
+    .dugme.tehlike { border: 0; background: var(--kirmizi); color: #fff; font-weight: 600; }
+    .dugme.tehlike:hover { background: #9C3B21; color: #fff; }
+
+    .dugme.kucuk { height: 38px; padding: 0 14px; font-size: 13px; }
+
+    /* Sadece ikon tasiyan kucuk kare butonlar */
+    .ikon-dugme {
+        width: 34px; height: 34px;
+        border: 0; border-radius: 8px;
+        background: transparent; color: var(--metin-soluk);
+        font-size: 14px;
+        display: inline-flex; align-items: center; justify-content: center;
+        text-decoration: none;
+    }
+    .ikon-dugme:hover { background: var(--yesil-acik); color: var(--yesil-koyu); text-decoration: none; }
+    .ikon-dugme.tehlike:hover { background: var(--kirmizi-acik); color: var(--kirmizi); }
+
+    /* ---- Form alanlari ----
+       Django'nun hazir formlarina Python tarafindan class ekleyemiyoruz,
+       o yuzden gorunumu dogrudan etiketlerin kendisine veriyoruz. */
+    form label { font-size: 13px; font-weight: 600; color: var(--etiket); }
+
+    form input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]),
+    form select,
+    form textarea {
+        display: block; width: 100%;
+        height: 44px; padding: 0 14px;
+        border: 1px solid var(--girdi-kenar); border-radius: 10px;
+        font-size: 15px; background: var(--kart); color: var(--metin);
+    }
+    form textarea { height: auto; padding: 10px 14px; }
+
+    form input:focus, form select:focus, form textarea:focus {
+        border-color: var(--odak);
+        box-shadow: 0 0 0 3px rgba(168,217,95,.35);
+        outline: none;
+    }
+
+    /* form.as_p her alani <p> icine koyuyor; aralarini acalim. */
+    form p { margin: 0 0 16px; display: flex; flex-direction: column; gap: 6px; }
+
+    .errorlist {
+        list-style: none; padding-left: 0; margin: 0 0 6px;
+        color: var(--kirmizi); font-size: 13px;
+    }
+    .helptext { display: block; color: var(--metin-soluk); font-size: 12px; }
+
+    /* ---- Bildirim (toast) ---- */
+    .toast-kutu {
+        position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+        z-index: 60; display: flex; flex-direction: column; gap: 8px;
+        align-items: center; width: calc(100% - 32px); max-width: 520px;
+    }
+    .toast {
+        background: var(--gece); color: #F2F5EC;
+        padding: 12px 18px; border-radius: 12px;
+        font-size: 14px; font-weight: 500;
+        display: flex; gap: 10px; align-items: center;
+        box-shadow: 0 12px 32px rgba(10,14,9,.3);
+    }
+    .toast i { color: var(--lime); font-size: 16px; }
+    .toast.hata i { color: #F0A58A; }
+
+    /* ---- Onay penceresi ---- */
+    .perde {
+        position: fixed; inset: 0; background: rgba(14,18,13,.5);
+        display: none; align-items: center; justify-content: center;
+        padding: 16px; z-index: 50;
+    }
+    .perde.acik { display: flex; }
+    .pencere {
+        width: 100%; max-width: 440px;
+        background: var(--kart); border-radius: 18px;
+        box-shadow: 0 24px 64px rgba(10,14,9,.28);
+    }
+
+    /* ---- Dar ekran ---- */
+    @media (max-width: 760px) {
+        .kabuk { flex-direction: column; }
+        .kenar { width: 100%; height: auto; position: static; }
+    }
+    </style>
+</head>
+<body>
+
+{% if user.is_authenticated %}
+<div class="kabuk">
+
+    <aside class="kenar">
+        <div class="kenar-logo">
+            <div class="rozet-kare">₺</div>
+            <div style="font-weight:600;font-size:16px;letter-spacing:-0.01em">Bütçe Takip</div>
+        </div>
+
+        <a href="{% url 'dashboard' %}"
+           class="kenar-link {% if aktif_sayfa == 'dashboard' %}secili{% endif %}">
+            <i class="bi bi-grid-1x2"></i><span>Genel bakış</span>
+        </a>
+
+        <div class="kenar-baslik">Bütçelerim</div>
+        <div style="display:flex;flex-direction:column;gap:2px">
+            {% comment %}
+                user.budgets.all -> giris yapmis kullanicinin uyesi oldugu butceler.
+                Bu bagi modelde members = ManyToManyField(..., related_name='budgets')
+                diye kurmustuk; sablondan da cagirabiliyoruz, view'a ek kod gerekmiyor.
+            {% endcomment %}
+            {% for b in user.budgets.all %}
+                <a href="{% url 'budget_detail' b.id %}"
+                   class="kenar-link {% if budget.id == b.id %}secili{% endif %}">
+                    {% if b.kind == 'household' %}
+                        <i class="bi bi-house-door"></i>
+                    {% else %}
+                        <i class="bi bi-person"></i>
+                    {% endif %}
+                    <span>{{ b.name }}</span>
+                </a>
+            {% endfor %}
+        </div>
+
+        <div class="kenar-alt">
+            <a href="{% url 'budget_create' %}" class="kenar-link vurgu">
+                <i class="bi bi-plus-lg"></i><span>Yeni ev bütçesi</span>
+            </a>
+            <a href="{% url 'budget_join' %}" class="kenar-link">
+                <i class="bi bi-key"></i><span>Kodla katıl</span>
+            </a>
+        </div>
+
+        <div style="flex:1"></div>
+
+        <div class="kenar-kullanici">
+            <div class="avatar" style="width:32px;height:32px;font-size:13px;background:#2F9580">
+                {{ user.username|first|upper }}
+            </div>
+            <div style="flex:1;min-width:0;font-size:14px;font-weight:500">{{ user.username }}</div>
+
+            {# data-onay: asagidaki JS bu yaziyi okuyup onay penceresinde gosteriyor. #}
+            <form method="post" action="{% url 'logout' %}" style="margin:0"
+                  data-onay="Çıkış yapmak istediğine emin misin?"
+                  data-onay-baslik="Çıkış yap"
+                  data-onay-dugme="Çıkış yap">
+                {% csrf_token %}
+                <button type="submit" class="ikon-dugme" title="Çıkış yap"
+                        style="color:var(--gece-soluk)">
+                    <i class="bi bi-box-arrow-right"></i>
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="ana">
+        <div class="ana-ic">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+</div>
+{% else %}
+    {# Giris ve kayit sayfalari kendi duzenini kuruyor, sol menu yok. #}
+    {% block auth_content %}{% endblock %}
+{% endif %}
+
+{# ---- Bildirimler ---- #}
+{% if messages %}
+<div class="toast-kutu" id="toastKutu">
+    {% for message in messages %}
+        {% comment %}
+            settings.py'deki MESSAGE_TAGS, Django'nun 'error' etiketini
+            'danger' olarak yeniden adlandiriyor. Ikisini de kontrol ediyoruz
+            ki ayari degistirsek de degistirmesek de dogru calissin.
+        {% endcomment %}
+        <div class="toast {% if message.tags == 'error' or message.tags == 'danger' %}hata{% endif %}">
+            {% if message.tags == 'error' or message.tags == 'danger' %}
+                <i class="bi bi-exclamation-circle"></i>
+            {% elif message.tags == 'info' %}
+                <i class="bi bi-info-circle"></i>
+            {% else %}
+                <i class="bi bi-check-circle"></i>
+            {% endif %}
+            {{ message }}
+        </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% comment %}
+    ---- Ortak onay penceresi ----
+    Tek bir tane var, butun sayfalar bunu kullaniyor. Icindeki yazi
+    her seferinde JavaScript tarafindan degistiriliyor.
+{% endcomment %}
+<div class="perde" id="onayPerde">
+    <div class="pencere" role="dialog">
+        <div style="padding:26px 24px 8px;display:flex;flex-direction:column;gap:14px">
+            <div style="width:44px;height:44px;border-radius:12px;background:var(--kirmizi-acik);
+                        color:var(--kirmizi);display:flex;align-items:center;
+                        justify-content:center;font-size:20px">
+                <i class="bi bi-exclamation-triangle"></i>
+            </div>
+            <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em" id="onayBaslik">
+                Emin misin?
+            </div>
+            <div style="font-size:14px;line-height:1.55;color:var(--etiket)" id="onayMesaj"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:18px 24px 22px">
+            <button type="button" class="dugme" id="onayVazgec">Vazgeç</button>
+            <button type="button" class="dugme tehlike" id="onayEvet">Evet, devam et</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---- Bildirimler birkac saniye sonra kendiliginden kaybolsun ----
+    const toastKutu = document.getElementById('toastKutu');
+    if (toastKutu) {
+        setTimeout(function () {
+            toastKutu.style.transition = 'opacity .4s';
+            toastKutu.style.opacity = '0';
+            setTimeout(function () { toastKutu.remove(); }, 400);
+        }, 4000);
+    }
+
+    // ---- Onay penceresi ----
+    const onayPerde  = document.getElementById('onayPerde');
+    const onayMesaj  = document.getElementById('onayMesaj');
+    const onayBaslik = document.getElementById('onayBaslik');
+    const onayEvet   = document.getElementById('onayEvet');
+    let bekleyenForm = null;
+
+    function onayiKapat() {
+        onayPerde.classList.remove('acik');
+        bekleyenForm = null;
+    }
+
+    // data-onay yazan her formu yakaliyoruz.
+    document.querySelectorAll('form[data-onay]').forEach(function (form) {
+        form.addEventListener('submit', function (olay) {
+            olay.preventDefault();          // formu simdilik gonderme
+            bekleyenForm = form;
+            onayMesaj.textContent  = form.dataset.onay;
+            onayBaslik.textContent = form.dataset.onayBaslik || 'Emin misin?';
+            onayEvet.textContent   = form.dataset.onayDugme  || 'Evet, devam et';
+            onayPerde.classList.add('acik');
+        });
+    });
+
+    onayEvet.addEventListener('click', function () {
+        if (!bekleyenForm) return;
+        const form = bekleyenForm;
+        onayiKapat();
+        // form.submit() submit olayini TEKRAR tetiklemez, o yuzden sonsuz dongu olmuyor.
+        form.submit();
+    });
+
+    document.getElementById('onayVazgec').addEventListener('click', onayiKapat);
+    // Perdenin bos yerine tiklayinca da kapansin.
+    onayPerde.addEventListener('click', function (olay) {
+        if (olay.target === onayPerde) onayiKapat();
+    });
+</script>
+
+{% block extra_js %}{% endblock %}
+
+</body>
+</html>

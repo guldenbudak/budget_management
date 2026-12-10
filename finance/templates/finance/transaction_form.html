@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+{% block title %}
+    {% if form.instance.pk %}İşlemi düzenle{% else %}Yeni işlem{% endif %} · Bütçe Takip
+{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'budget_detail' budget.id %}">{{ budget.name }}</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>{% if form.instance.pk %}İşlemi düzenle{% else %}Yeni işlem{% endif %}</span>
+</div>
+
+<div style="max-width:560px">
+<div class="kart kart-golge">
+
+    <div style="padding:22px 24px 0;display:flex;flex-direction:column;gap:2px">
+        <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em">
+            {% if form.instance.pk %}İşlemi düzenle{% else %}Yeni işlem{% endif %}
+        </div>
+        <div style="font-size:13px;color:var(--metin-soluk)">{{ budget.name }}</div>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <div style="padding:20px 24px;display:flex;flex-direction:column;gap:18px">
+
+            {# Tek bir alana bagli olmayan hatalar (orn. tur ile kategori uyusmuyor). #}
+            {% if form.non_field_errors %}
+                <div style="font-size:13px;color:var(--kirmizi);display:flex;gap:8px;
+                            align-items:flex-start;background:var(--kirmizi-acik);
+                            padding:12px 14px;border-radius:10px">
+                    <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
+                    <div>{% for hata in form.non_field_errors %}{{ hata }}{% endfor %}</div>
+                </div>
+            {% endif %}
+
+            {# ---- Tutar: tasarimdaki buyuk alan ---- #}
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.amount.id_for_label }}">Tutar</label>
+                <div class="tutar-kutusu">
+                    {{ form.amount }}
+                    <span style="font-size:20px;font-weight:600;color:var(--metin-soluk)">₺</span>
+                </div>
+                {{ form.amount.errors }}
+            </div>
+
+            {# ---- Tur ---- #}
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.kind.id_for_label }}">{{ form.kind.label }}</label>
+                {{ form.kind }}
+                {{ form.kind.errors }}
+            </div>
+
+            {# ---- Kategori ---- #}
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.category.id_for_label }}">{{ form.category.label }}</label>
+                {{ form.category }}
+                {{ form.category.errors }}
+                <span class="helptext">
+                    Aradığını bulamadın mı?
+                    <a href="{% url 'category_create' budget.id %}">Yeni kategori ekle</a>
+                </span>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:12px">
+                <div style="flex:1 1 150px;display:flex;flex-direction:column;gap:6px">
+                    <label for="{{ form.date.id_for_label }}">{{ form.date.label }}</label>
+                    {{ form.date }}
+                    {{ form.date.errors }}
+                </div>
+                <div style="flex:2 1 200px;display:flex;flex-direction:column;gap:6px">
+                    <label for="{{ form.description.id_for_label }}">
+                        {{ form.description.label }}
+                        <span style="font-weight:400;color:var(--metin-soluk)">(isteğe bağlı)</span>
+                    </label>
+                    {{ form.description }}
+                    {{ form.description.errors }}
+                </div>
+            </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            {% if form.instance.pk %}
+                <a href="{% url 'transaction_delete' form.instance.pk %}" class="dugme"
+                   style="border:0;background:transparent;color:var(--kirmizi)">
+                    <i class="bi bi-trash3"></i>Sil
+                </a>
+            {% endif %}
+            <div style="flex:1"></div>
+            <a href="{% url 'budget_detail' budget.id %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme birincil">
+                <i class="bi bi-check-lg"></i>Kaydet
+            </button>
+        </div>
+    </form>
+</div>
+</div>
+
+<style>
+    /* Tutar alani tasarimda buyuk ve cercevenin icinde; input'un kendi
+       cercevesini kaldirip disardaki kutuya veriyoruz. */
+    .tutar-kutusu {
+        display: flex; align-items: center; gap: 8px;
+        height: 56px; padding: 0 16px;
+        border: 1px solid var(--girdi-kenar); border-radius: 12px;
+        background: var(--kart);
+    }
+    .tutar-kutusu:focus-within {
+        border-color: var(--odak);
+        box-shadow: 0 0 0 3px rgba(168,217,95,.35);
+    }
+    .tutar-kutusu input {
+        flex: 1; min-width: 0;
+        height: auto !important; padding: 0 !important;
+        border: 0 !important; border-radius: 0 !important;
+        font-size: 24px !important; font-weight: 600;
+        letter-spacing: -0.01em; background: transparent !important;
+    }
+    .tutar-kutusu input:focus { box-shadow: none !important; }
+</style>
+
+{% endblock %}
+
+
+{% block extra_js %}
+<script>
+    {% comment %}
+        Odev gereksinimi: "Islem formunda sadece o butcenin ve secilen ture
+        uygun kategoriler cikmali."
+
+        Butceye gore suzmeyi forms.py'deki __init__ yapiyor (sunucu tarafi).
+        Ture gore suzmeyi burasi yapiyor: her <option>'da forms.py'nin yazdigi
+        data-kind var, onu secili ture gore gosterip gizliyoruz.
+    {% endcomment %}
+    const turAlani = document.getElementById('{{ form.kind.auto_id }}');
+    const katAlani = document.getElementById('{{ form.category.auto_id }}');
+
+    function kategorileriSuz() {
+        const tur = turAlani.value;
+        let seciliArtikGecersiz = false;
+
+        for (const secenek of katAlani.options) {
+            // data-kind yoksa bu bastaki bos satirdir, hep gorunsun.
+            const uygun = !secenek.dataset.kind || secenek.dataset.kind === tur;
+            secenek.hidden = !uygun;
+            // disabled da sart: bazi tarayicilar hidden option'i yine secilebilir birakiyor.
+            secenek.disabled = !uygun;
+            if (secenek.selected && !uygun) {
+                seciliArtikGecersiz = true;
+            }
+        }
+
+        // Tur degisince eski secim uymuyorsa secimi bosalt.
+        if (seciliArtikGecersiz) {
+            katAlani.value = '';
+        }
+    }
+
+    turAlani.addEventListener('change', kategorileriSuz);
+    kategorileriSuz();   // sayfa ilk acildiginda da calissin
+</script>
+{% endblock %}

@@ -1,0 +1,113 @@
+from django import forms
+from .models import Transaction, Budget, Category
+
+
+class CategorySelect(forms.Select):
+    """Kategori listesindeki her secenege data-kind ekler.
+
+    Odev gereksinimi: islem formunda sadece SECILEN TURE uygun kategoriler
+    cikmali. Hangi secenegin gelir hangisinin gider oldugunu tarayicinin
+    bilmesi gerekiyor; o bilgiyi her <option>'a bir etiket olarak yaziyoruz.
+    Suzme isini transaction_form.html icindeki JavaScript yapiyor.
+    """
+
+    def create_option(self, name, value, label, selected, index,
+                      subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected,
+                                       index, subindex, attrs)
+        # Listenin basindaki bos "---------" satirinin value'su bos olur;
+        # onu her turde gorunur birakiyoruz.
+        if value:
+            option['attrs']['data-kind'] = value.instance.kind
+        return option
+
+
+class TransactionForm(forms.ModelForm):
+    class Meta:
+        model = Transaction
+        widgets = {
+            'date': forms.DateInput(attrs={'type': 'date'}),
+            'category': CategorySelect(),
+        }
+        fields = ['kind', 'category', 'amount', 'date', 'description']
+
+    def __init__(self, *args, budget=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if budget:
+            self.fields['category'].queryset = budget.categories.all()
+
+    def clean_amount(self):
+        amount = self.cleaned_data['amount']
+        if amount <= 0:
+            raise forms.ValidationError('Tutar 0 veya negatif olamaz.')
+        return amount
+
+    def clean(self):
+        cleaned = super().clean()
+        kind = cleaned.get('kind')
+        category = cleaned.get('category')
+        if kind and category and category.kind != kind:
+            raise forms.ValidationError('Seçilen kategori işlem türüyle uyuşmuyor.')
+        return cleaned
+
+
+class BudgetForm(forms.ModelForm):
+    class Meta:
+        model = Budget
+        fields = ['name']
+
+
+class JoinBudgetForm(forms.Form):
+    invite_code = forms.CharField(max_length=8, label='Davet kodu')
+
+    def clean_invite_code(self):
+        # token_hex kucuk harf uretiyor; kullanici buyuk yazsa da eslessin.
+        code = self.cleaned_data['invite_code'].lower()
+        budget = Budget.objects.filter(invite_code=code).first()
+        if budget is None:
+            raise forms.ValidationError('Böyle bir davet kodu yok.')
+        if budget.kind != Budget.Kind.HOUSEHOLD:
+            raise forms.ValidationError('Bu kod kişisel bir bütçeye ait. Kişisel bütçelere katılamazsın.')
+        # Kodu degil, o kodun isaret ettigi butceyi donduruyoruz:
+        # view tekrar aramak zorunda kalmasin.
+        return budget
+
+
+class CategoryForm(forms.ModelForm):
+    """Kullanicinin kendi kategorisini eklemesi icin."""
+
+    class Meta:
+        model = Category
+        fields = ['name', 'kind']
+        labels = {'name': 'Kategori adı', 'kind': 'Türü'}
+
+    def __init__(self, *args, budget=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Ayni isim kontrolunu yapabilmek icin hangi butcede oldugumuzu saklıyoruz.
+        self.budget = budget
+
+    @staticmethod
+    def _sadelestir(metin):
+        """Karsilastirma icin metni Turkce'ye uygun kucuk harfe cevirir.
+
+        Python'un lower()'i 'I' harfini 'i' yapar, ama Turkce'de 'I'nin
+        kucugu 'ı'dir. Bu yuzden "kredi KARTI" ile "Kredi kartı" ayni
+        sayilmiyordu. Iki harfi elle duzeltip sonra lower() cagiriyoruz.
+        """
+        return metin.replace('I', 'ı').replace('İ', 'i').strip().lower()
+
+    def clean(self):
+        cleaned = super().clean()
+        name = cleaned.get('name')
+        kind = cleaned.get('kind')
+        # Ayni butcede ayni isim + ayni tur iki kez olmasin.
+        # "Diger" hem gelir hem gider olarak durabilir, o yuzden tur de sart.
+        if self.budget and name and kind:
+            yeni_ad = self._sadelestir(name)
+            mevcut = self.budget.categories.filter(kind=kind).values_list('name', flat=True)
+            if any(self._sadelestir(ad) == yeni_ad for ad in mevcut):
+                raise forms.ValidationError(
+                    'Bu bütçede aynı türde "%(ad)s" kategorisi zaten var.',
+                    params={'ad': name},
+                )
+        return cleaned

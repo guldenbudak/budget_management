@@ -1,0 +1,240 @@
+from datetime import date, datetime, timedelta
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import render, redirect
+from django.db.transaction import atomic
+
+from .forms import TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm
+from .models import Membership, Budget
+from .utils import get_user_budget, get_editable_transaction
+from django.db.models import Sum, Q
+from .models import MoneyKind
+
+
+@login_required
+def dashboard(request):
+    bu_ay = date.today().replace(day=1)
+
+    budgets = request.user.budgets.annotate(
+        income=Sum('transactions__amount',
+                   filter=Q(transactions__kind=MoneyKind.INCOME, transactions__date__year=bu_ay.year,
+                            transactions__date__month=bu_ay.month)),
+        expense=Sum('transactions__amount',
+                    filter=Q(transactions__kind=MoneyKind.EXPENSE, transactions__date__year=bu_ay.year,
+                             transactions__date__month=bu_ay.month)), )
+
+    for budget in budgets:
+        budget.income = budget.income or 0
+        budget.expense = budget.expense or 0
+        budget.remaining = budget.income - budget.expense
+
+    return render(request, 'finance/dashboard.html', {'budgets': budgets})
+
+
+@login_required
+def budget_detail(request, budget_id):
+    budget = get_user_budget(request.user, budget_id)
+
+    # Adresteki ?month=2026-10 degerini oku.
+    # Yoksa ya da bicimi bozuksa strptime ValueError atar, bu aya doneriz.
+    try:
+        selected_month = datetime.strptime(request.GET.get('month', ''), '%Y-%m').date()
+    except ValueError:
+        selected_month = date.today().replace(day=1)
+
+    # işlemi getirirken kategorisini ekleyeni ve bütçesini de aynı sorguda getir.
+    tx_qs = (budget.transactions
+             .filter(date__year=selected_month.year, date__month=selected_month.month)
+             .select_related('category', 'created_by', 'budget'))
+    selected_kind = request.GET.get('kind', '', )
+    shown = tx_qs
+    if selected_kind in (MoneyKind.EXPENSE, MoneyKind.INCOME):
+        shown = tx_qs.filter(kind=selected_kind)
+
+    # Sekmelerin yanindaki sayilar. Hepsi shown degil tx_qs uzerinden:
+    # "Gelir" sekmesindeyken bile "Gider (3)" yazmasi gerekiyor.
+    count_all = tx_qs.count()
+    count_income = tx_qs.filter(kind=MoneyKind.INCOME).count()
+    count_expense = tx_qs.filter(kind=MoneyKind.EXPENSE).count()
+
+    # Sayfa basina 20 islem. get_page bozuk ya da asiri sayfa numarasini
+    # kendisi duzeltir: 'abc' gelirse 1. sayfa, 999 gelirse son sayfa.
+    page_obj = Paginator(shown, 20).get_page(request.GET.get('page'))
+
+    # Template'ten can_edit(user) cagrilamiyor (parametre gonderilemiyor),
+    # o yuzden sonucu burada hesaplayip her islemin uzerine yaziyoruz.
+    # Kural yine tek yerde duruyor: Transaction.can_edit
+    for t in page_obj:
+        t.editable = t.can_edit(request.user)
+    memberships = budget.memberships.select_related('user')
+    is_owner = budget.is_owner(request.user)
+    income = tx_qs.filter(kind=MoneyKind.INCOME).aggregate(total=Sum('amount'))['total'] or 0
+    expense = tx_qs.filter(kind=MoneyKind.EXPENSE).aggregate(total=Sum('amount'))['total'] or 0
+    remaining = income - expense
+    by_category = (tx_qs.filter(kind=MoneyKind.EXPENSE)
+                   .values('category__name')
+                   .annotate(total=Sum('amount'))
+                   .order_by('-total'))
+    by_member = (tx_qs.filter(kind=MoneyKind.EXPENSE)
+                 .values('created_by__username')
+                 .annotate(total=Sum('amount'))
+                 .order_by('-total'))
+
+    # selected_month her zaman ayin 1'i.
+    # Bir gun geri gidince onceki ayin son gunu, tekrar 1'ine cekiyoruz.
+    # 32 gun ileri gidince kesin sonraki ay (Subat bile olsa), yine 1'ine cekiyoruz.
+    prev_month = (selected_month - timedelta(days=1)).replace(day=1)
+    next_month = (selected_month + timedelta(days=32)).replace(day=1)
+
+    return render(request, 'finance/budget_detail.html',
+                  {'budget': budget,
+                   'page_obj': page_obj,
+                   'memberships': memberships,
+                   'is_owner': is_owner,
+                   'income': income,
+                   'expense': expense,
+                   'remaining': remaining,
+                   'by_category': by_category,
+                   'by_member': by_member,
+                   'selected_kind': selected_kind,
+                   'count_all': count_all,
+                   'count_income': count_income,
+                   'count_expense': count_expense,
+                   'selected_month': selected_month,
+                   'prev_month': prev_month,
+                   'next_month': next_month, }
+                  )
+
+
+@login_required
+def transaction_create(request, budget_id):
+    budget = get_user_budget(request.user, budget_id)
+    if request.method == 'POST':
+        form = TransactionForm(request.POST, budget=budget)
+        if form.is_valid():
+            transaction = form.save(commit=False)
+            transaction.budget = budget
+            transaction.created_by = request.user
+            transaction.save()
+            messages.success(request, 'İşlem eklendi.')
+            return redirect('budget_detail', budget_id)
+    else:
+        form = TransactionForm(budget=budget)
+    return render(request, 'finance/transaction_form.html', {'budget': budget, 'form': form})
+
+
+@login_required
+def transaction_edit(request, transaction_id):
+    transaction = get_editable_transaction(request.user, transaction_id)
+    if request.method == 'POST':
+        form = TransactionForm(request.POST, budget=transaction.budget, instance=transaction)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'İşlem güncellendi.')
+            return redirect('budget_detail', transaction.budget_id)
+    else:
+        form = TransactionForm(budget=transaction.budget, instance=transaction)
+    return render(request, 'finance/transaction_form.html', {'form': form, 'budget': transaction.budget})
+
+
+@login_required
+def transaction_delete(request, transaction_id):
+    transaction = get_editable_transaction(request.user, transaction_id)
+    if request.method == 'POST':
+        budget_id = transaction.budget_id
+        transaction.delete()
+        messages.success(request, 'İşlem silindi.')
+        return redirect('budget_detail', budget_id)
+    return render(request, 'finance/transaction_confirm_delete.html', {'transaction': transaction})
+
+
+@login_required
+def category_create(request, budget_id):
+    """Kullanici kendi kategorisini ekler (orn. "Kredi kartı")."""
+    budget = get_user_budget(request.user, budget_id)
+    if request.method == 'POST':
+        form = CategoryForm(request.POST, budget=budget)
+        if form.is_valid():
+            category = form.save(commit=False)
+            category.budget = budget
+            category.save()
+            messages.success(request, f'"{category.name}" kategorisi eklendi.')
+            return redirect('transaction_create', budget.id)
+    else:
+        form = CategoryForm(budget=budget)
+    return render(request, 'finance/category_form.html',
+                  {'form': form, 'budget': budget})
+
+
+@login_required
+def budget_create(request):
+    if request.method == 'POST':
+        form = BudgetForm(request.POST)
+        if form.is_valid():
+            budget = form.save(commit=False)
+            budget.owner = request.user
+            budget.kind = Budget.Kind.HOUSEHOLD
+            with atomic():
+                budget.save()
+                Membership.objects.create(
+                    user=request.user,
+                    budget=budget,
+                    role=Membership.Role.OWNER,
+                )
+            messages.success(request, 'Ev bütçesi oluşturuldu. Davet kodunu paylaşarak başkalarını ekleyebilirsin.')
+            return redirect('budget_detail', budget.id)
+    else:
+        form = BudgetForm()
+    return render(request, 'finance/budget_form.html', {'form': form})
+
+
+@login_required
+def budget_join(request):
+    if request.method == 'POST':
+        form = JoinBudgetForm(request.POST)
+        if form.is_valid():
+            # Form kodu degil, kodun isaret ettigi butceyi dondurdu.
+            budget = form.cleaned_data['invite_code']
+            # defaults icindekiler sadece YENI kayit olustururken yazilir.
+            # Ustteki ikisi arama olcutu: "bu kisi bu butcede var mi?"
+            membership, created = Membership.objects.get_or_create(
+                user=request.user,
+                budget=budget,
+                defaults={'role': Membership.Role.MEMBER},
+            )
+            if created:
+                messages.success(request, 'Bütçeye katıldın.')
+            else:
+                messages.info(request, 'Bu bütçeye zaten üyesin.')
+            return redirect('budget_detail', budget.id)
+    else:
+        form = JoinBudgetForm()
+    return render(request, 'finance/budget_join.html', {'form': form})
+
+
+@login_required
+def budget_leave(request, budget_id):
+    budget = get_user_budget(request.user, budget_id)
+    if budget.is_owner(request.user):
+        raise PermissionDenied
+    if request.method == 'POST':
+        Membership.objects.filter(user=request.user, budget=budget).delete()
+        messages.success(request, 'Ev bütçesinden ayrıldın.')
+        return redirect('dashboard')
+    return redirect('budget_detail', budget_id)
+
+
+@login_required
+def budget_remove(request, budget_id, user_id):
+    budget = get_user_budget(request.user, budget_id)
+    if not budget.is_owner(request.user):
+        raise PermissionDenied
+    if request.user.id == user_id:
+        raise PermissionDenied
+    if request.method == 'POST':
+        Membership.objects.filter(user_id=user_id, budget=budget).delete()
+        messages.success(request, "Üye bütçeden çıkarıldı.")
+    return redirect('budget_detail', budget_id)
