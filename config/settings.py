@@ -34,7 +34,27 @@ SECRET_KEY = os.getenv('SECRET_KEY')
 # dogrudan kullanilirsa True gibi davranir. O yuzden karsilastiriyoruz.
 DEBUG = os.getenv('DEBUG') == 'True'
 
-ALLOWED_HOSTS = []
+# Hangi adresten yayin yapacagimizi Django'nun bilmesi gerekiyor.
+# .env'de: ALLOWED_HOSTS=guldenbudak.pythonanywhere.com
+# Birden fazlaysa virgulle ayrilir. Lokalde bos kalir, DEBUG=True oldugu
+# icin Django otomatik olarak localhost'a izin verir.
+ALLOWED_HOSTS = [
+    h.strip() for h in os.getenv('ALLOWED_HOSTS', '').split(',') if h.strip()
+]
+
+# Form gonderirken Django "bu istek gercekten benim sitemden mi geliyor"
+# diye bakar. Canlida adresin https'li halini burada da bildirmek gerekiyor.
+CSRF_TRUSTED_ORIGINS = [f'https://{h}' for h in ALLOWED_HOSTS]
+
+# Asagidakiler SADECE canlida (DEBUG=False) devreye girer.
+# Lokalde https olmadigi icin acik olsalardi giris yapamazdin.
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True       # http ile gelen istegi https'e cevirir
+    SESSION_COOKIE_SECURE = True     # oturum cerezi sadece https uzerinden gider
+    CSRF_COOKIE_SECURE = True        # csrf cerezi sadece https uzerinden gider
+    SECURE_HSTS_SECONDS = 60 * 60    # 1 saat: tarayici bu siteye hep https ile gelsin
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Application definition
@@ -132,6 +152,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = 'static/'
+
+# collectstatic calisinca admin panelinin CSS'leri buraya toplanir.
+# Sunucu bu klasoru dogrudan servis eder, Django her seferinde ugrasmaz.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # Kimlik dogrulama yonlendirmeleri
