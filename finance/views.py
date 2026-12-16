@@ -7,7 +7,8 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
 from django.db.transaction import atomic
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import ListView
+from django.views.generic import ListView, CreateView
+from django.urls import reverse
 
 from .forms import TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm
 from .models import Membership, Budget, MoneyKind
@@ -34,6 +35,36 @@ class DashboardView(LoginRequiredMixin, ListView):
             budget.remaining = budget.income - budget.expense
 
         return budgets
+
+
+class TransactionCreateView(LoginRequiredMixin, CreateView):
+    form_class = TransactionForm
+    template_name = 'finance/transaction_form.html'
+
+    def get_budget(self):
+        # Butceyi ilk cagrida bul, sonra hatirla (tekrar tekrar sorgu atmasin)
+        if not hasattr(self, 'budget'):
+            self.budget = get_user_budget(self.request.user, self.kwargs['budget_id'])
+        return self.budget
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['budget'] = self.get_budget()
+        return kwargs
+
+    def form_valid(self, form):
+        form.instance.budget = self.get_budget()
+        form.instance.created_by = self.request.user
+        messages.success(self.request, 'İşlem eklendi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('budget_detail', args=[self.kwargs['budget_id']])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['budget'] = self.get_budget()
+        return context
 
 
 @login_required
@@ -109,23 +140,6 @@ def budget_detail(request, budget_id):
                    'prev_month': prev_month,
                    'next_month': next_month, }
                   )
-
-
-@login_required
-def transaction_create(request, budget_id):
-    budget = get_user_budget(request.user, budget_id)
-    if request.method == 'POST':
-        form = TransactionForm(request.POST, budget=budget)
-        if form.is_valid():
-            transaction = form.save(commit=False)
-            transaction.budget = budget
-            transaction.created_by = request.user
-            transaction.save()
-            messages.success(request, 'İşlem eklendi.')
-            return redirect('budget_detail', budget_id)
-    else:
-        form = TransactionForm(budget=budget)
-    return render(request, 'finance/transaction_form.html', {'budget': budget, 'form': form})
 
 
 @login_required
