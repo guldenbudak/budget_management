@@ -6,32 +6,34 @@ from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
 from django.db.transaction import atomic
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.views.generic import ListView
 
 from .forms import TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm
-from .models import Membership, Budget
+from .models import Membership, Budget, MoneyKind
 from .utils import get_user_budget, get_editable_transaction
 from django.db.models import Sum, Q
-from .models import MoneyKind
 
 
-@login_required
-def dashboard(request):
-    bu_ay = date.today().replace(day=1)
+class DashboardView(LoginRequiredMixin, ListView):
+    template_name = 'finance/dashboard.html'
+    context_object_name = 'budgets'
 
-    budgets = request.user.budgets.annotate(
-        income=Sum('transactions__amount',
-                   filter=Q(transactions__kind=MoneyKind.INCOME, transactions__date__year=bu_ay.year,
-                            transactions__date__month=bu_ay.month)),
-        expense=Sum('transactions__amount',
-                    filter=Q(transactions__kind=MoneyKind.EXPENSE, transactions__date__year=bu_ay.year,
-                             transactions__date__month=bu_ay.month)), )
+    def get_queryset(self):
+        bu_ay = date.today().replace(day=1)
+        budgets = self.request.user.budgets.annotate(
+            income=Sum('transactions__amount',
+                       filter=Q(transactions__kind=MoneyKind.INCOME, transactions__date__year=bu_ay.year,
+                                transactions__date__month=bu_ay.month)),
+            expense=Sum('transactions__amount',
+                        filter=Q(transactions__kind=MoneyKind.EXPENSE, transactions__date__year=bu_ay.year,
+                                 transactions__date__month=bu_ay.month)), )
+        for budget in budgets:
+            budget.income = budget.income or 0
+            budget.expense = budget.expense or 0
+            budget.remaining = budget.income - budget.expense
 
-    for budget in budgets:
-        budget.income = budget.income or 0
-        budget.expense = budget.expense or 0
-        budget.remaining = budget.income - budget.expense
-
-    return render(request, 'finance/dashboard.html', {'budgets': budgets})
+        return budgets
 
 
 @login_required
