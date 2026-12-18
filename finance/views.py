@@ -4,17 +4,19 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.db.transaction import atomic
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import ListView, CreateView, UpdateView, DeleteView, View
 from django.urls import reverse
 
 from .forms import (TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm,
-                    RecurringTransactionForm)
-from .models import Membership, Budget, MoneyKind
-from .utils import get_user_budget, get_editable_transaction, get_editable_recurring
+                    RecurringTransactionForm, SavingsGoalForm, SavingsDepositForm)
+from .models import Membership, Budget, MoneyKind, SavingsDeposit, SavingsGoal
+from .utils import (get_user_budget, get_editable_transaction,
+                    get_editable_recurring, get_editable_goal)
 from .recurring import process_recurring
+from .savings import process_savings
 from django.db.models import Sum, Q
 from django.utils import timezone
 
@@ -29,7 +31,9 @@ class DashboardView(LoginRequiredMixin, ListView):
         # calismali ki yeni islemler rakamlara dahil olsun.
         # Damga tablosu sayesinde sayfa kac kez acilirsa acilsin
         # ayni ay iki kez islenmez.
-        process_recurring(budgets=self.request.user.budgets.all())
+        butceler = self.request.user.budgets.all()
+        process_recurring(budgets=butceler)
+        process_savings(budgets=butceler)
 
         bu_ay = date.today().replace(day=1)
         budgets = self.request.user.budgets.annotate(
@@ -39,10 +43,24 @@ class DashboardView(LoginRequiredMixin, ListView):
             expense=Sum('transactions__amount',
                         filter=Q(transactions__kind=MoneyKind.EXPENSE, transactions__date__year=bu_ay.year,
                                  transactions__date__month=bu_ay.month)), )
+        # Birikimler ayri bir tabloda duruyor. Yukaridaki annotate'e
+        # eklersek iki ayri "coklu" iliski birlesir ve gelir/gider
+        # toplamlari katlanir. O yuzden tek bir ayri sorgu atip
+        # butce no -> toplam seklinde bir sozluk cikariyoruz.
+        birikimler = dict(
+            SavingsDeposit.objects
+            .filter(goal__budget__members=self.request.user,
+                    date__year=bu_ay.year, date__month=bu_ay.month)
+            .values_list('goal__budget')
+            .annotate(toplam=Sum('amount'))
+        )
+
         for budget in budgets:
             budget.income = budget.income or 0
             budget.expense = budget.expense or 0
-            budget.remaining = budget.income - budget.expense
+            budget.savings = birikimler.get(budget.id, 0)
+            # Kalan = gelir - gider - birikime ayrilan
+            budget.remaining = budget.income - budget.expense - budget.savings
 
         return budgets
 
@@ -88,10 +106,11 @@ class TransactionCreateView(LoginRequiredMixin, CreateView):
 def budget_detail(request, budget_id):
     budget = get_user_budget(request.user, budget_id)
 
-    # Bu butcenin otomatik islemlerini, toplamlar hesaplanmadan ONCE isle.
-    # get_user_budget zaten uyelik kontrolunu yapti: kullanici sadece
-    # kendi butcesinin kurallarini tetikleyebilir.
+    # Bu butcenin otomatik islemlerini ve birikim aktarimlarini,
+    # toplamlar hesaplanmadan ONCE isle. get_user_budget zaten uyelik
+    # kontrolunu yapti: kullanici sadece kendi butcesini tetikleyebilir.
     process_recurring(budgets=[budget])
+    process_savings(budgets=[budget])
 
     # Adresteki ?month=2026-10 degerini oku.
     # Yoksa ya da bicimi bozuksa strptime ValueError atar, bu aya doneriz.
@@ -134,7 +153,13 @@ def budget_detail(request, budget_id):
     is_owner = budget.is_owner(request.user)
     income = tx_qs.filter(kind=MoneyKind.INCOME).aggregate(total=Sum('amount'))['total'] or 0
     expense = tx_qs.filter(kind=MoneyKind.EXPENSE).aggregate(total=Sum('amount'))['total'] or 0
-    remaining = income - expense
+    # Bu ay birikime aktarilan toplam.
+    savings = (SavingsDeposit.objects
+               .filter(goal__budget=budget,
+                       date__year=selected_month.year,
+                       date__month=selected_month.month)
+               .aggregate(total=Sum('amount'))['total'] or 0)
+    remaining = income - expense - savings
     by_category = (tx_qs.filter(kind=MoneyKind.EXPENSE)
                    .values('category__name')
                    .annotate(total=Sum('amount'))
@@ -158,6 +183,7 @@ def budget_detail(request, budget_id):
                    'is_owner': is_owner,
                    'income': income,
                    'expense': expense,
+                   'savings': savings,
                    'remaining': remaining,
                    'by_category': by_category,
                    'by_member': by_member,
@@ -319,6 +345,166 @@ class RecurringToggleView(LoginRequiredMixin, View):
             messages.success(request, 'Otomatik işlem durduruldu.')
 
         return redirect('budget_detail', recurring.budget_id)
+
+
+# --------------------------------------------------------------------------
+# Birikim hedefleri
+# --------------------------------------------------------------------------
+
+class BudgetScopedMixin(LoginRequiredMixin):
+    """Adresteki budget_id'yi bir kez bulup hatirlayan ortak parca.
+
+    Uyelik kontrolunu get_user_budget yapiyor: uye degilsen 404.
+    """
+
+    def get_budget(self):
+        if not hasattr(self, 'budget'):
+            self.budget = get_user_budget(self.request.user, self.kwargs['budget_id'])
+        return self.budget
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['budget'] = self.get_budget()
+        return context
+
+    def get_success_url(self):
+        return reverse('savings_list', args=[self.kwargs['budget_id']])
+
+
+class SavingsGoalListView(BudgetScopedMixin, ListView):
+    """Bir butcenin birikim hedefleri."""
+
+    template_name = 'finance/savings_list.html'
+    context_object_name = 'goals'
+
+    def get_queryset(self):
+        butce = self.get_budget()
+        # Sayfa acilisinda aktarimlar islensin (zamanlanmis gorev yok).
+        process_savings(budgets=[butce])
+
+        goals = butce.savings_goals.select_related('created_by')
+        for goal in goals:
+            goal.editable = goal.can_edit(self.request.user)
+        return goals
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['total_saved'] = sum(g.total_saved() for g in context['goals'])
+        return context
+
+
+class SavingsGoalCreateView(BudgetScopedMixin, CreateView):
+    form_class = SavingsGoalForm
+    template_name = 'finance/savings_form.html'
+
+    def get_initial(self):
+        initial = super().get_initial()
+        initial['start_date'] = timezone.localdate()
+        return initial
+
+    def form_valid(self, form):
+        form.instance.budget = self.get_budget()
+        form.instance.created_by = self.request.user
+        messages.success(self.request, 'Birikim hedefi eklendi.')
+        return super().form_valid(form)
+
+
+class SavingsGoalUpdateView(LoginRequiredMixin, UpdateView):
+    form_class = SavingsGoalForm
+    template_name = 'finance/savings_form.html'
+
+    def get_object(self, queryset=None):
+        return get_editable_goal(self.request.user, self.kwargs['goal_id'])
+
+    def form_valid(self, form):
+        # Formdaki kutucuk da hedefi yeniden baslatabiliyor; durdur/baslat
+        # dugmesiyle ayni davranis. changed_data = gercekten degisen alanlar.
+        if 'is_active' in form.changed_data and form.instance.is_active:
+            form.instance.resumed_on = timezone.localdate()
+
+        messages.success(self.request, 'Birikim hedefi güncellendi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('savings_list', args=[self.object.budget_id])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['budget'] = self.object.budget
+        return context
+
+
+class SavingsGoalDeleteView(LoginRequiredMixin, DeleteView):
+    template_name = 'finance/savings_confirm_delete.html'
+    context_object_name = 'goal'
+
+    def get_object(self, queryset=None):
+        return get_editable_goal(self.request.user, self.kwargs['goal_id'])
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Birikim hedefi silindi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('savings_list', args=[self.object.budget_id])
+
+
+class SavingsGoalToggleView(LoginRequiredMixin, View):
+    """Hedefi duraklatir ya da tekrar baslatir. Sadece POST."""
+
+    def post(self, request, goal_id):
+        goal = get_editable_goal(request.user, goal_id)
+        goal.is_active = not goal.is_active
+
+        if goal.is_active:
+            # Duraklatilan aylar geriye donuk aktarilmasin.
+            goal.resumed_on = timezone.localdate()
+            goal.save(update_fields=['is_active', 'resumed_on'])
+            messages.success(request, 'Birikim hedefi yeniden başlatıldı.')
+        else:
+            goal.save(update_fields=['is_active'])
+            messages.success(request, 'Birikim hedefi durduruldu.')
+
+        return redirect('savings_list', goal.budget_id)
+
+
+class SavingsDepositCreateView(LoginRequiredMixin, CreateView):
+    """Hedefe elle para ekleme."""
+
+    form_class = SavingsDepositForm
+    template_name = 'finance/savings_deposit_form.html'
+
+    def get_goal(self):
+        if not hasattr(self, 'goal'):
+            # Para eklemek icin butce UYESI olmak yeterli; hedefi
+            # degistirmiyoruz, sadece ustune ekliyoruz.
+            self.goal = get_object_or_404(
+                SavingsGoal.objects.select_related('budget'),
+                pk=self.kwargs['goal_id'],
+                budget__members=self.request.user,
+            )
+        return self.goal
+
+    def get_initial(self):
+        initial = super().get_initial()
+        initial['date'] = timezone.localdate()
+        return initial
+
+    def form_valid(self, form):
+        form.instance.goal = self.get_goal()
+        form.instance.created_by = self.request.user
+        form.instance.is_automatic = False
+        messages.success(self.request, 'Birikime eklendi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('savings_list', args=[self.get_goal().budget_id])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['goal'] = self.get_goal()
+        context['budget'] = self.get_goal().budget
+        return context
 
 
 @login_required

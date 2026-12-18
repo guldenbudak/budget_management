@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block title %}Birikime para ekle · Bütçe Takip{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'budget_detail' budget.id %}">{{ budget.name }}</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'savings_list' budget.id %}">Birikim</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>Para ekle</span>
+</div>
+
+<div style="max-width:460px">
+<div class="kart kart-golge">
+
+    <div style="padding:22px 24px 0;display:flex;flex-direction:column;gap:2px">
+        <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em">Birikime para ekle</div>
+        <div style="font-size:13px;color:var(--metin-soluk)">
+            {{ goal.title }} · şu an {{ goal.total_saved|floatformat:0 }} ₺
+        </div>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <div style="padding:20px 24px;display:flex;flex-direction:column;gap:18px">
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.amount.id_for_label }}">Tutar</label>
+                <div class="tutar-kutusu">
+                    {{ form.amount }}
+                    <span style="font-size:20px;font-weight:600;color:var(--metin-soluk)">₺</span>
+                </div>
+                {{ form.amount.errors }}
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.date.id_for_label }}">{{ form.date.label }}</label>
+                {{ form.date }}
+                {{ form.date.errors }}
+            </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            <a href="{% url 'savings_list' budget.id %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme birincil">
+                <i class="bi bi-check-lg"></i>Ekle
+            </button>
+        </div>
+    </form>
+</div>
+</div>
+
+<style>
+    .tutar-kutusu {
+        display: flex; align-items: center; gap: 8px;
+        height: 56px; padding: 0 16px;
+        border: 1px solid var(--girdi-kenar); border-radius: 12px;
+        background: var(--kart);
+    }
+    .tutar-kutusu:focus-within {
+        border-color: var(--odak);
+        box-shadow: 0 0 0 3px rgba(168,217,95,.35);
+    }
+    .tutar-kutusu input {
+        flex: 1; min-width: 0;
+        height: auto !important; padding: 0 !important;
+        border: 0 !important; border-radius: 0 !important;
+        font-size: 24px !important; font-weight: 600;
+        letter-spacing: -0.01em; background: transparent !important;
+    }
+    .tutar-kutusu input:focus { box-shadow: none !important; }
+</style>
+
+{% endblock %}

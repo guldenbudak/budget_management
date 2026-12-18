@@ -83,7 +83,7 @@
                 </div>
             </div>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;
                         padding-top:14px;border-top:1px solid var(--ayirac)">
                 <div style="display:flex;flex-direction:column;gap:2px">
                     <span style="font-size:12px;color:var(--metin-soluk)">Gelir</span>
@@ -95,6 +95,12 @@
                     <span style="font-size:12px;color:var(--metin-soluk)">Gider</span>
                     <span style="font-size:14px;font-weight:600;color:var(--kirmizi)">
                         {{ budget.expense|floatformat:0 }} ₺
+                    </span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:2px">
+                    <span style="font-size:12px;color:var(--metin-soluk)">Birikim</span>
+                    <span style="font-size:14px;font-weight:600">
+                        {{ budget.savings|floatformat:0 }} ₺
                     </span>
                 </div>
             </div>

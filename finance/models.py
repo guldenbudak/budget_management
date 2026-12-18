@@ -1,9 +1,11 @@
 import calendar
 import secrets
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import Sum
 
 User = settings.AUTH_USER_MODEL
 
@@ -118,21 +120,13 @@ class Transaction(models.Model):
         return self.created_by_id == user.id or self.budget.owner_id == user.id
 
 
-class RecurringTransaction(models.Model):
-    """Tekrarlayan islem kurali: "her ayin 5'inde maas" gibi.
+class MonthlySchedule(models.Model):
+    """Her ay belli bir gunde tekrar eden kurallarin ortak iskeleti.
 
-    Kendisi bir islem DEGIL, islem uretme tarifi. Gercek islemleri
-    `process_recurring` komutu bu tarife bakarak olusturur.
+    Hem `RecurringTransaction` (otomatik gelir/gider) hem `SavingsGoal`
+    (birikim hedefi) bunu kullaniyor. "abstract = True" demek: bu modelin
+    kendi tablosu YOK, sadece alanlarini ve metotlarini miras veriyor.
     """
-
-    budget = models.ForeignKey(Budget, on_delete=models.CASCADE, related_name='recurrings')
-    category = models.ForeignKey(Category, on_delete=models.RESTRICT, related_name='recurrings')
-    created_by = models.ForeignKey(User, on_delete=models.SET_NULL,
-                                   related_name='created_recurrings', null=True)
-
-    kind = models.CharField(max_length=10, choices=MoneyKind.choices, default=MoneyKind.EXPENSE)
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
-    description = models.CharField(max_length=200, blank=True)
 
     # Ayin kacinda islesin? 31 secilip ay 30 cekerse ayin son gunune kayar.
     day_of_month = models.PositiveSmallIntegerField(
@@ -148,19 +142,9 @@ class RecurringTransaction(models.Model):
                                   verbose_name='Yeniden başlatıldığı tarih')
     # Bu tarihten once islem uretilmez.
     start_date = models.DateField(verbose_name='Başlangıç tarihi')
-    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['day_of_month', 'id']
-        verbose_name = 'otomatik işlem'
-        verbose_name_plural = 'otomatik işlemler'
-
-    def __str__(self):
-        return f'Her ayın {self.day_of_month}. günü, {self.amount}, {self.category}'
-
-    def can_edit(self, user):
-        # Transaction.can_edit ile ayni kural: ekleyen kisi ya da butce sahibi.
-        return self.created_by_id == user.id or self.budget.owner_id == user.id
+        abstract = True
 
     def effective_start(self):
         """Islemlerin baslamasi gereken gercek tarih.
@@ -180,6 +164,37 @@ class RecurringTransaction(models.Model):
         """
         son_gun = calendar.monthrange(period.year, period.month)[1]
         return period.replace(day=min(self.day_of_month, son_gun))
+
+
+class RecurringTransaction(MonthlySchedule):
+    """Tekrarlayan islem kurali: "her ayin 5'inde maas" gibi.
+
+    Kendisi bir islem DEGIL, islem uretme tarifi. Gercek islemleri
+    `process_recurring` komutu bu tarife bakarak olusturur.
+    """
+
+    budget = models.ForeignKey(Budget, on_delete=models.CASCADE, related_name='recurrings')
+    category = models.ForeignKey(Category, on_delete=models.RESTRICT, related_name='recurrings')
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL,
+                                   related_name='created_recurrings', null=True)
+
+    kind = models.CharField(max_length=10, choices=MoneyKind.choices, default=MoneyKind.EXPENSE)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    description = models.CharField(max_length=200, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['day_of_month', 'id']
+        verbose_name = 'otomatik işlem'
+        verbose_name_plural = 'otomatik işlemler'
+
+    def __str__(self):
+        return f'Her ayın {self.day_of_month}. günü, {self.amount}, {self.category}'
+
+    def can_edit(self, user):
+        # Transaction.can_edit ile ayni kural: ekleyen kisi ya da butce sahibi.
+        return self.created_by_id == user.id or self.budget.owner_id == user.id
 
 
 class RecurringRun(models.Model):
@@ -208,3 +223,91 @@ class RecurringRun(models.Model):
 
     def __str__(self):
         return f'{self.recurring_id}, {self.period}'
+
+
+class SavingsGoal(MonthlySchedule):
+    """Birikim hedefi: "Italya tatili, ayda 4.000 TL" gibi.
+
+    Her ay `monthly_amount` kadar para butceden birige aktarilir.
+    Aktarmayi `process_savings` yapar; kurallari MonthlySchedule'dan geliyor.
+    """
+
+    budget = models.ForeignKey(Budget, on_delete=models.CASCADE, related_name='savings_goals')
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL,
+                                   related_name='created_savings_goals', null=True)
+
+    title = models.CharField(max_length=100, verbose_name='Hedef')
+    monthly_amount = models.DecimalField(max_digits=12, decimal_places=2,
+                                         verbose_name='Aylık tutar')
+    # Istege bagli: "toplam 48.000 TL biriktirmek istiyorum".
+    target_amount = models.DecimalField(max_digits=12, decimal_places=2,
+                                        null=True, blank=True,
+                                        verbose_name='Hedef tutar')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-is_active', 'day_of_month', 'id']
+        verbose_name = 'birikim hedefi'
+        verbose_name_plural = 'birikim hedefleri'
+
+    def __str__(self):
+        return f'{self.title}, ayda {self.monthly_amount}'
+
+    def can_edit(self, user):
+        # Transaction.can_edit ile ayni kural: ekleyen kisi ya da butce sahibi.
+        return self.created_by_id == user.id or self.budget.owner_id == user.id
+
+    def total_saved(self):
+        """Bugune kadar bu hedefte biriken toplam."""
+        return self.deposits.aggregate(toplam=Sum('amount'))['toplam'] or Decimal('0')
+
+    def progress_percent(self):
+        """Hedefin yuzde kaci tamamlandi? Hedef tutar yoksa None."""
+        if not self.target_amount:
+            return None
+        yuzde = self.total_saved() / self.target_amount * 100
+        return min(100, int(yuzde))
+
+
+class SavingsDeposit(models.Model):
+    """Birikime konan para. Otomatik de olabilir, elle de."""
+
+    goal = models.ForeignKey(SavingsGoal, on_delete=models.CASCADE, related_name='deposits')
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL,
+                                   related_name='created_deposits', null=True)
+
+    amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Tutar')
+    date = models.DateField(verbose_name='Tarih')
+    # Her ay kendiliginden mi eklendi, kullanici mi elle koydu?
+    is_automatic = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-date', '-created_at']
+
+    def __str__(self):
+        return f'{self.amount}, {self.date}, {self.goal.title}'
+
+
+class SavingsRun(models.Model):
+    """Bir hedefin bir ay icin AKTARILDIGINI soyleyen damga.
+
+    RecurringRun ile birebir ayni mantik: kullanici otomatik aktarimi
+    silse bile damga kaldigi icin o ay tekrar aktarilmaz.
+    """
+
+    goal = models.ForeignKey(SavingsGoal, on_delete=models.CASCADE, related_name='runs')
+    period = models.DateField()   # her zaman ayin 1'i
+    deposit = models.ForeignKey(SavingsDeposit, on_delete=models.SET_NULL,
+                                related_name='runs', null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-period']
+        constraints = [
+            models.UniqueConstraint(fields=['goal', 'period'],
+                                    name='unique_savings_run_per_period'),
+        ]
+
+    def __str__(self):
+        return f'{self.goal_id}, {self.period}'

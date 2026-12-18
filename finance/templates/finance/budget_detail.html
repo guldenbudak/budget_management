@@ -40,6 +40,9 @@
             </a>
         </div>
 
+        <a href="{% url 'savings_list' budget.id %}" class="dugme">
+            <i class="bi bi-piggy-bank"></i>Birikim
+        </a>
         <a href="{% url 'transaction_create' budget.id %}" class="dugme birincil">
             <i class="bi bi-plus-lg"></i>İşlem ekle
         </a>
@@ -69,7 +72,16 @@
         </div>
         <div style="display:flex;flex-direction:column;gap:6px">
             <div style="font-size:13px;color:var(--metin-soluk);display:flex;gap:6px;align-items:center">
+                <i class="bi bi-piggy-bank" style="color:var(--mavi,#3B7A1A)"></i>Birikime aktarılan
+            </div>
+            <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em">
+                {{ savings|floatformat:0 }} ₺
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:13px;color:var(--metin-soluk);display:flex;gap:6px;align-items:center">
                 <i class="bi bi-wallet2"></i>Kalan
+                <span style="font-size:11px">(gelir − gider − birikim)</span>
             </div>
             <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em;
                         color:{% if remaining < 0 %}var(--kirmizi){% else %}var(--metin){% endif %}">
