@@ -14,6 +14,7 @@ from .forms import TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm
 from .models import Membership, Budget, MoneyKind
 from .utils import get_user_budget, get_editable_transaction
 from django.db.models import Sum, Q
+from django.utils import timezone
 
 
 class DashboardView(LoginRequiredMixin, ListView):
@@ -40,6 +41,13 @@ class DashboardView(LoginRequiredMixin, ListView):
 class TransactionCreateView(LoginRequiredMixin, CreateView):
     form_class = TransactionForm
     template_name = 'finance/transaction_form.html'
+
+    def get_initial(self):
+        # Yeni islem formu acilinca tarih kutusu bugunle dolu gelsin.
+        # Kullanici isterse degistirebilir. Duzenleme sayfasini etkilemez.
+        initial = super().get_initial()
+        initial['date'] = timezone.localdate()
+        return initial
 
     def get_budget(self):
         # Butceyi ilk cagrida bul, sonra hatirla (tekrar tekrar sorgu atmasin)
