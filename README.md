@@ -326,7 +326,7 @@ görebilirsin.
 python manage.py test
 ```
 
-`finance/tests.py` içinde 21 test var.
+`finance/tests.py` içinde 23 test var.
 
 ### Temel testler
 
@@ -408,3 +408,10 @@ python manage.py test
 
 21. **`test_durdurunca_resumed_on_degismez`** — Durdurma işlemi `resumed_on`'a
     dokunmuyor; o alan sadece yeniden başlatmada yazılıyor.
+
+22. **`test_formdan_tekrar_aktif_yapinca_resumed_on_yazilir`** — Durdur/başlat
+    düğmesi değil, düzenleme sayfasındaki "Aktif" kutucuğu üzerinden tekrar
+    aktif yapınca da `resumed_on` yazılıyor ve aradaki aylar oluşmuyor.
+
+23. **`test_formda_is_active_degismezse_resumed_on_yazilmaz`** — Sadece tutarı
+    değiştirmek `resumed_on`'a dokunmuyor.

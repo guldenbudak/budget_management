@@ -251,6 +251,13 @@ class RecurringUpdateView(LoginRequiredMixin, UpdateView):
         return kwargs
 
     def form_valid(self, form):
+        # Formdaki kutucuk da kurali yeniden baslatabiliyor.
+        # Durdur/baslat dugmesiyle ayni davranis: duraklatilan aylar
+        # geriye donuk islenmesin diye bugunu isaretliyoruz.
+        # changed_data = formda GERCEKTEN degisen alanlarin listesi.
+        if 'is_active' in form.changed_data and form.instance.is_active:
+            form.instance.resumed_on = timezone.localdate()
+
         messages.success(self.request, 'Otomatik işlem güncellendi.')
         return super().form_valid(form)
 

@@ -381,6 +381,67 @@ class RecurringPauseTests(TestCase):
         self.assertTrue(self.kural.is_active)
         self.assertEqual(self.kural.resumed_on, timezone.localdate())
 
+    def test_formdan_tekrar_aktif_yapinca_resumed_on_yazilir(self):
+        """Düzenle formundaki kutucuk da resumed_on yazmalı.
+
+        Durdur/başlat düğmesi değil, düzenleme sayfasındaki "Aktif"
+        kutucuğu üzerinden pasif/aktif yapınca da duraklatılan aylar
+        geriye dönük oluşmamalı.
+        """
+        bugun = timezone.localdate()
+        # Kuralin gunu bugunun gunune esit olmasin; esit olsaydi
+        # yeniden baslatilan ayin islemi de olusurdu ve test gune bagli olurdu.
+        self.kural.day_of_month = 5 if bugun.day != 5 else 6
+        self.kural.save()
+
+        # Ocak islemi olustu.
+        process_recurring(today=date(2026, 1, 10))
+        self.assertEqual(len(self._tarihler()), 1)
+
+        self.client.login(username='ali', password=SIFRE)
+        url = reverse('recurring_edit', args=[self.kural.id])
+        veri = {
+            'kind': MoneyKind.INCOME,
+            'category': self.kural.category_id,
+            'amount': '32000',
+            'day_of_month': self.kural.day_of_month,
+            'start_date': '2026-01-01',
+            'description': 'Maaş',
+        }
+
+        # 1) Formdan pasif yap (isaretsiz kutucuk hic gonderilmez).
+        self.client.post(url, veri)
+        self.kural.refresh_from_db()
+        self.assertFalse(self.kural.is_active)
+        self.assertIsNone(self.kural.resumed_on)
+
+        # 2) Formdan tekrar aktif yap.
+        self.client.post(url, {**veri, 'is_active': 'on'})
+        self.kural.refresh_from_db()
+        self.assertTrue(self.kural.is_active)
+        self.assertEqual(self.kural.resumed_on, bugun)
+
+        # 3) Aradaki aylar geriye donuk olusmamali.
+        process_recurring(today=bugun)
+        self.assertEqual(len(self._tarihler()), 1)
+
+    def test_formda_is_active_degismezse_resumed_on_yazilmaz(self):
+        """Sadece tutarı değiştirmek resumed_on'a dokunmamalı."""
+        self.client.login(username='ali', password=SIFRE)
+        self.client.post(reverse('recurring_edit', args=[self.kural.id]), {
+            'kind': MoneyKind.INCOME,
+            'category': self.kural.category_id,
+            'amount': '35000',          # sadece tutar degisti
+            'day_of_month': 5,
+            'start_date': '2026-01-01',
+            'description': 'Maaş',
+            'is_active': 'on',
+        })
+
+        self.kural.refresh_from_db()
+        self.assertEqual(self.kural.amount, Decimal('35000'))
+        self.assertIsNone(self.kural.resumed_on)
+
     def test_durdurunca_resumed_on_degismez(self):
         """Durdurma işlemi resumed_on'a dokunmaz."""
         self.kural.resumed_on = date(2026, 5, 3)
