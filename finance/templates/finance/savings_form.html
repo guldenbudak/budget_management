@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% block title %}
+    {% if form.instance.pk %}Hedefi düzenle{% else %}Yeni birikim hedefi{% endif %} · Bütçe Takip
+{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'budget_detail' budget.id %}">{{ budget.name }}</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'savings_list' budget.id %}">Birikim</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>{% if form.instance.pk %}Hedefi düzenle{% else %}Yeni hedef{% endif %}</span>
+</div>
+
+<div style="max-width:560px">
+<div class="kart kart-golge">
+
+    <div style="padding:22px 24px 0;display:flex;flex-direction:column;gap:2px">
+        <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em">
+            {% if form.instance.pk %}Hedefi düzenle{% else %}Yeni birikim hedefi{% endif %}
+        </div>
+        <div style="font-size:13px;color:var(--metin-soluk)">{{ budget.name }}</div>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <div style="padding:20px 24px;display:flex;flex-direction:column;gap:18px">
+
+            {% if form.non_field_errors %}
+                <div style="font-size:13px;color:var(--kirmizi);display:flex;gap:8px;
+                            align-items:flex-start;background:var(--kirmizi-acik);
+                            padding:12px 14px;border-radius:10px">
+                    <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
+                    <div>{% for hata in form.non_field_errors %}{{ hata }}{% endfor %}</div>
+                </div>
+            {% endif %}
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+                {{ form.title }}
+                {{ form.title.errors }}
+                <span class="helptext">{{ form.title.help_text }}</span>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.monthly_amount.id_for_label }}">Aylık tutar</label>
+                <div class="tutar-kutusu">
+                    {{ form.monthly_amount }}
+                    <span style="font-size:20px;font-weight:600;color:var(--metin-soluk)">₺</span>
+                </div>
+                {{ form.monthly_amount.errors }}
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.target_amount.id_for_label }}">
+                    {{ form.target_amount.label }}
+                    <span style="font-weight:400;color:var(--metin-soluk)">(isteğe bağlı)</span>
+                </label>
+                {{ form.target_amount }}
+                {{ form.target_amount.errors }}
+                <span class="helptext">{{ form.target_amount.help_text }}</span>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:12px">
+                <div style="flex:1 1 150px;display:flex;flex-direction:column;gap:6px">
+                    <label for="{{ form.day_of_month.id_for_label }}">Ayın kaçında?</label>
+                    {{ form.day_of_month }}
+                    {{ form.day_of_month.errors }}
+                    <span class="helptext">{{ form.day_of_month.help_text }}</span>
+                </div>
+                <div style="flex:1 1 150px;display:flex;flex-direction:column;gap:6px">
+                    <label for="{{ form.start_date.id_for_label }}">{{ form.start_date.label }}</label>
+                    {{ form.start_date }}
+                    {{ form.start_date.errors }}
+                    <span class="helptext">Bu tarihten önce aktarım yapılmaz.</span>
+                </div>
+            </div>
+
+            <div style="display:flex;align-items:flex-start;gap:10px;padding:14px 16px;
+                        border-radius:12px;background:var(--zemin)">
+                {{ form.is_active }}
+                <div>
+                    <label for="{{ form.is_active.id_for_label }}" style="margin:0">
+                        {{ form.is_active.label }}
+                    </label>
+                    <div class="helptext">{{ form.is_active.help_text }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            {% if form.instance.pk %}
+                <a href="{% url 'savings_delete' form.instance.pk %}" class="dugme"
+                   style="border:0;background:transparent;color:var(--kirmizi)">
+                    <i class="bi bi-trash3"></i>Sil
+                </a>
+            {% endif %}
+            <div style="flex:1"></div>
+            <a href="{% url 'savings_list' budget.id %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme birincil">
+                <i class="bi bi-check-lg"></i>Kaydet
+            </button>
+        </div>
+    </form>
+</div>
+</div>
+
+<style>
+    .tutar-kutusu {
+        display: flex; align-items: center; gap: 8px;
+        height: 56px; padding: 0 16px;
+        border: 1px solid var(--girdi-kenar); border-radius: 12px;
+        background: var(--kart);
+    }
+    .tutar-kutusu:focus-within {
+        border-color: var(--odak);
+        box-shadow: 0 0 0 3px rgba(168,217,95,.35);
+    }
+    .tutar-kutusu input {
+        flex: 1; min-width: 0;
+        height: auto !important; padding: 0 !important;
+        border: 0 !important; border-radius: 0 !important;
+        font-size: 24px !important; font-weight: 600;
+        letter-spacing: -0.01em; background: transparent !important;
+    }
+    .tutar-kutusu input:focus { box-shadow: none !important; }
+</style>
+
+{% endblock %}

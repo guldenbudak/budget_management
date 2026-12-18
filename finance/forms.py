@@ -1,5 +1,6 @@
 from django import forms
-from .models import Transaction, Budget, Category, RecurringTransaction
+from .models import (Transaction, Budget, Category, RecurringTransaction,
+                     SavingsGoal, SavingsDeposit)
 
 
 class CategorySelect(forms.Select):
@@ -152,3 +153,50 @@ class RecurringTransactionForm(forms.ModelForm):
         if kind and category and category.kind != kind:
             raise forms.ValidationError('Seçilen kategori işlem türüyle uyuşmuyor.')
         return cleaned
+
+
+class SavingsGoalForm(forms.ModelForm):
+    """Birikim hedefi formu."""
+
+    class Meta:
+        model = SavingsGoal
+        widgets = {
+            'start_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'day_of_month': forms.NumberInput(attrs={'min': 1, 'max': 31}),
+        }
+        fields = ['title', 'monthly_amount', 'target_amount',
+                  'day_of_month', 'start_date', 'is_active']
+        labels = {'title': 'Hedef adı'}
+        help_texts = {
+            'title': 'Örneğin "İtalya tatili".',
+            'target_amount': 'Boş bırakabilirsin; yazarsan ilerleme çubuğu çıkar.',
+            'day_of_month': '31 yazarsan 30 ve 28 çeken aylarda ayın son gününde aktarılır.',
+            'is_active': 'İşareti kaldırırsan hedef silinmeden durdurulur.',
+        }
+
+    def clean_monthly_amount(self):
+        tutar = self.cleaned_data['monthly_amount']
+        if tutar <= 0:
+            raise forms.ValidationError('Aylık tutar 0 veya negatif olamaz.')
+        return tutar
+
+    def clean_target_amount(self):
+        tutar = self.cleaned_data.get('target_amount')
+        if tutar is not None and tutar <= 0:
+            raise forms.ValidationError('Hedef tutar 0 veya negatif olamaz.')
+        return tutar
+
+
+class SavingsDepositForm(forms.ModelForm):
+    """Elle para ekleme formu."""
+
+    class Meta:
+        model = SavingsDeposit
+        widgets = {'date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')}
+        fields = ['amount', 'date']
+
+    def clean_amount(self):
+        tutar = self.cleaned_data['amount']
+        if tutar <= 0:
+            raise forms.ValidationError('Tutar 0 veya negatif olamaz.')
+        return tutar

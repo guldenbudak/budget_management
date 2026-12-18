@@ -118,6 +118,23 @@ Bütçe açılınca signal 9 varsayılan kategori ekler (6 gider + 3 gelir).
 ikinci bir işlem oluşturamaz. Elle eklenen işlemlerde iki alan da boş kalır;
 veritabanı `NULL`'ları birbirine eşit saymadığı için onları kısıtlamaz.
 
+### MonthlySchedule (soyut)
+
+Her ay belli bir günde tekrar eden kuralların ortak iskeleti. Kendi tablosu
+**yok** (`abstract = True`); sadece alanlarını ve metotlarını miras verir.
+Hem `RecurringTransaction` hem `SavingsGoal` bunu kullanıyor.
+
+| Alan           | Tip                         | Not                            |
+|----------------|-----------------------------|--------------------------------|
+| `day_of_month` | PositiveSmallInteger (1-31) | Ayın kaçında işlensin          |
+| `is_active`    | BooleanField                | Silmeden duraklatmak için       |
+| `start_date`   | DateField                   | Bu tarihten önce işlenmez       |
+| `resumed_on`   | DateField, boş olabilir     | Yeniden başlatıldığı gün        |
+
+Metotları: `effective_start()` ve `date_for_period(period)`.
+Ay yürütme mantığı ise `finance/schedule.py` içindeki `islenecek_aylar()`
+fonksiyonunda; otomatik işlemler de birikim de aynı fonksiyonu kullanıyor.
+
 ### RecurringTransaction
 
 Tekrarlayan işlem **kuralı**: "her ayın 5'inde maaş", "her ayın 1'inde kira".
@@ -165,6 +182,33 @@ tekrar oluştururdu. Damga ayrı durduğu için silinen işlem geri gelmiyor.
 `MoneyKind` (`income` / `expense`) modül seviyesinde tanımlı; `Category` ve
 `Transaction` aynı listeyi paylaşıyor. `Budget.Kind` (`personal` / `household`)
 ise sadece bütçeyi ilgilendirdiği için modelin içinde.
+
+### SavingsGoal
+
+Birikim hedefi: "İtalya tatili, ayda 4.000 TL". `MonthlySchedule`'dan miras alır.
+
+| Alan             | Tip                      | Not                                   |
+|------------------|--------------------------|---------------------------------------|
+| `budget`         | FK → Budget, **CASCADE** | Bütçe silinirse hedefler de gider      |
+| `created_by`     | FK → User, **SET_NULL**  | Aktarımlar bu kişinin adına yazılır    |
+| `title`          | CharField(100)           | "İtalya tatili"                        |
+| `monthly_amount` | DecimalField(12, 2)      | Her ay aktarılacak tutar               |
+| `target_amount`  | DecimalField, boş olabilir | Yazılırsa ilerleme çubuğu çıkar      |
+
+`total_saved()` — bugüne kadar biriken toplam.
+`progress_percent()` — yüzde kaçı tamamlandı (hedef tutar yoksa `None`,
+hedef aşılırsa 100'de durur).
+`can_edit(user)` — `Transaction` ile aynı kural.
+
+### SavingsDeposit
+
+Birikime konan para. `is_automatic` alanı, her ay kendiliğinden mi eklendiğini
+yoksa kullanıcının elle mi koyduğunu söyler.
+
+### SavingsRun
+
+"Bu hedef bu ay için aktarıldı" damgası — `RecurringRun`'ın birebir aynısı.
+`UniqueConstraint(['goal', 'period'])`.
 
 ---
 
@@ -335,6 +379,55 @@ PythonAnywhere'de kurulumu:
 
 ---
 
+## Birikim Hedefleri
+
+"İtalya tatili, ayda 4.000 TL" gibi bir hedef tanımlarsın; her ay o tutar
+bütçeden birikime aktarılır. Bütçe detayındaki **Birikim** düğmesinden
+ulaşılır (`/budgets/<id>/savings/`).
+
+### Neler yapılabilir
+
+- Hedef ekleme, düzenleme, **durdurma/başlatma** (silmeden), silme
+- İstediğin zaman **elle ek para** koyma
+- Hedef tutar yazdıysan **ilerleme çubuğu** (%)
+- Her hedefin altında hareket listesi: hangisi otomatik, hangisi elle eklendi
+
+### Aylık özete etkisi
+
+Bütçe detayında ve panelde özet artık dört parça:
+
+```
+Gelir  −  Gider  −  Birikime aktarılan  =  Kalan
+```
+
+Yani birikime ayırdığın para "harcanmamış" sayılmaz; elinde gerçekten ne
+kaldığını gösterir.
+
+### Otomatik aktarım
+
+Mantık otomatik işlemlerle **birebir aynı** ve kod da ortak
+(`finance/schedule.py`):
+
+- Aktarımı `process_savings()` yapar; sayfa açıldığında çalışır
+  (panel, bütçe detayı ve birikim sayfası).
+- **Aynı ay iki kez aktarılmaz.** "Aktarıldı" bilgisi `SavingsRun`
+  damgasında durur; aktarımı silsen bile o ay tekrar aktarılmaz.
+- **Duraklatılan aylar geriye dönük aktarılmaz** (`resumed_on`). Tekrar
+  başlatmanın iki yolu da bu tarihi yazar: durdur/başlat düğmesi **ve**
+  düzenleme formundaki "Aktif" kutucuğu.
+- **Ayın 31'i** seçildiyse kısa aylarda ayın son gününde aktarılır.
+- Aktarımın tarihi, sayfanın açıldığı gün değil **hedefteki gün**.
+
+### Yetki
+
+Listeyi bütçenin bütün üyeleri görür ve hepsi elle para ekleyebilir.
+Hedefi düzenleme/durdurma/silme hakkı `Transaction.can_edit` ile aynı:
+**ekleyen kişi ya da bütçe sahibi**. Kontrolü `utils.get_editable_goal`
+yapıyor — üyesi olmadığın bütçenin hedefi için **404**, üyesin ama yetkin
+yoksa **403**.
+
+---
+
 ## Ekran Görüntüleri
 
 ![Kayıt ol ekranı](docs/01-kayit.png)
@@ -357,7 +450,7 @@ PythonAnywhere'de kurulumu:
 python manage.py test
 ```
 
-`finance/tests.py` içinde 27 test var.
+`finance/tests.py` içinde 42 test var.
 
 ### Temel testler
 
@@ -460,3 +553,45 @@ python manage.py test
 
 27. **`test_baskasinin_kurali_tetiklenmez`** — Ayşe kendi panelini açınca
     Ali'nin kuralı işlenmiyor; Ali girince işleniyor.
+
+### Birikim hedefleri
+
+28. **`test_aylik_aktarim_olusur`** — Aktarım oluşuyor; tutarı doğru, tarihi
+    sayfanın açıldığı gün değil **hedefteki gün**, `is_automatic=True`.
+
+29. **`test_iki_kez_calistirinca_tekrar_aktarilmaz`**
+
+30. **`test_silinen_aktarim_geri_gelmez`** — Aktarım silindikten sonra komut
+    tekrar çalışıyor; geri gelmiyor ama `SavingsRun` damgası duruyor.
+
+31. **`test_ay_sonu_kaymasi`** — Ayın 31'i: Ocak 31, Şubat 28, Mart 31.
+
+32. **`test_duraklatilan_aylar_geriye_donuk_aktarilmaz`** — Şubat'ta durdurulup
+    Mayıs'ta başlatılan hedef aradaki ayları atlıyor.
+
+33. **`test_dugmeyle_baslatinca_resumed_on_bugun_olur`**
+
+34. **`test_formdan_tekrar_aktif_yapinca_aradaki_aylar_aktarilmaz`** — Düzenleme
+    formundaki kutucuk da `resumed_on` yazıyor.
+
+35. **`test_ilerleme_yuzdesi`** — 12.000/48.000 = %25; hedef aşılırsa %100'de
+    duruyor.
+
+36. **`test_hedef_tutar_yoksa_yuzde_yok`** — `progress_percent()` `None` dönüyor.
+
+37. **`test_butce_detayinda_kalan_birikimi_duser`** — 30.000 − 8.000 − 5.000
+    = 17.000.
+
+38. **`test_panelde_kalan_birikimi_duser`** — Panelde de aynı hesap.
+
+39. **`test_uye_olmayan_404_alir`** — Başka bütçenin hedefinde düzenleme, silme,
+    durdurma ve liste sayfasının hepsinde 404.
+
+40. **`test_uye_ama_yetkisiz_403_alir`** — Üye ama hedefi o eklememiş: düzenleme
+    ve durdurmada 403. Yine de listede görüyor ve **elle para ekleyebiliyor**.
+
+41. **`test_baskasinin_hedefi_tetiklenmez`** — Ayşe kendi panelini açınca Ali'nin
+    hedefi aktarılmıyor.
+
+42. **`test_sayfa_birkac_kez_acilinca_tekrar_aktarilmaz`** — Üç farklı sayfa
+    açılıyor; tek aktarım, tek damga.

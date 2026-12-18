@@ -1,7 +1,7 @@
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 
-from .models import Budget, RecurringTransaction, Transaction
+from .models import Budget, RecurringTransaction, SavingsGoal, Transaction
 
 
 def get_user_budget(user, budget_id):
@@ -40,3 +40,19 @@ def get_editable_recurring(user, recurring_id):
     if not recurring.can_edit(user):
         raise PermissionDenied
     return recurring
+
+
+def get_editable_goal(user, goal_id):
+    """Kullanicinin duzenleyebilecegi birikim hedefini doner.
+
+    get_editable_transaction ile ayni mantik: uyesi olmadigi butcenin
+    hedefi icin 404, uye ama yetkisi yoksa 403.
+    """
+    goal = get_object_or_404(
+        SavingsGoal.objects.select_related('budget'),
+        pk=goal_id,
+        budget__members=user,
+    )
+    if not goal.can_edit(user):
+        raise PermissionDenied
+    return goal

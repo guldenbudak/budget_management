@@ -18,6 +18,20 @@ urlpatterns = [
     path('recurring/<int:recurring_id>/toggle/',
          views.RecurringToggleView.as_view(), name='recurring_toggle'),
 
+    # --- Birikim hedefleri ---
+    path('budgets/<int:budget_id>/savings/',
+         views.SavingsGoalListView.as_view(), name='savings_list'),
+    path('budgets/<int:budget_id>/savings/new/',
+         views.SavingsGoalCreateView.as_view(), name='savings_create'),
+    path('savings/<int:goal_id>/edit/',
+         views.SavingsGoalUpdateView.as_view(), name='savings_edit'),
+    path('savings/<int:goal_id>/delete/',
+         views.SavingsGoalDeleteView.as_view(), name='savings_delete'),
+    path('savings/<int:goal_id>/toggle/',
+         views.SavingsGoalToggleView.as_view(), name='savings_toggle'),
+    path('savings/<int:goal_id>/deposit/',
+         views.SavingsDepositCreateView.as_view(), name='savings_deposit'),
+
     path('budgets/<int:budget_id>/categories/new/', views.category_create,
          name='category_create'),
     path('budgets/new/', views.budget_create, name='budget_create'),
