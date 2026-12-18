@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
 from django.db.transaction import atomic
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import ListView, CreateView, UpdateView
+from django.views.generic import ListView, CreateView, UpdateView, DeleteView
 from django.urls import reverse
 
 from .forms import TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm
@@ -167,15 +167,19 @@ class TransactionUpdateView(LoginRequiredMixin, UpdateView):
         return context
 
 
-@login_required
-def transaction_delete(request, transaction_id):
-    transaction = get_editable_transaction(request.user, transaction_id)
-    if request.method == 'POST':
-        budget_id = transaction.budget_id
-        transaction.delete()
-        messages.success(request, 'İşlem silindi.')
-        return redirect('budget_detail', budget_id)
-    return render(request, 'finance/transaction_confirm_delete.html', {'transaction': transaction})
+class TransactionDeleteView(LoginRequiredMixin, DeleteView):
+    template_name = 'finance/transaction_confirm_delete.html'
+    context_object_name = 'transaction'
+
+    def get_object(self, queryset=None):
+        return get_editable_transaction(self.request.user, self.kwargs['transaction_id'])
+
+    def form_valid(self, form):
+        messages.success(self.request, 'İşlem silindi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('budget_detail', args=[self.object.budget_id])
 
 
 @login_required
