@@ -287,12 +287,17 @@ class RecurringToggleView(LoginRequiredMixin, View):
     def post(self, request, recurring_id):
         recurring = get_editable_recurring(request.user, recurring_id)
         recurring.is_active = not recurring.is_active
-        recurring.save(update_fields=['is_active'])
 
         if recurring.is_active:
+            # Yeniden baslatiyoruz: bugunu isaretle ki duraklatilan aylar
+            # geriye donuk islenmesin.
+            recurring.resumed_on = timezone.localdate()
+            recurring.save(update_fields=['is_active', 'resumed_on'])
             messages.success(request, 'Otomatik işlem yeniden başlatıldı.')
         else:
+            recurring.save(update_fields=['is_active'])
             messages.success(request, 'Otomatik işlem durduruldu.')
+
         return redirect('budget_detail', recurring.budget_id)
 
 

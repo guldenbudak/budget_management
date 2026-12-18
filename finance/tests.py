@@ -6,7 +6,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Budget, Membership, MoneyKind, RecurringTransaction, Transaction
+from .models import (Budget, Membership, MoneyKind, RecurringRun,
+                     RecurringTransaction, Transaction)
 from .recurring import process_recurring
 
 SIFRE = 'Test12345!'
@@ -299,3 +300,95 @@ class RecurringTransactionTests(TestCase):
         response = self.client.get(reverse('budget_detail', args=[ev.id]))
         self.assertContains(response, 'Otomatik işlemler')
         self.assertIn(kural, response.context['recurrings'])
+
+
+class RecurringPauseTests(TestCase):
+    """Duraklatma / yeniden başlatma davranışı."""
+
+    def setUp(self):
+        self.ali = User.objects.create_user(username='ali', password=SIFRE)
+        self.butce = Budget.objects.get(owner=self.ali)
+        self.kural = RecurringTransaction.objects.create(
+            budget=self.butce,
+            category=self.butce.categories.get(name='Maaş'),
+            created_by=self.ali,
+            kind=MoneyKind.INCOME,
+            amount=Decimal('32000'),
+            description='Maaş',
+            day_of_month=5,
+            start_date=date(2026, 1, 1),
+        )
+
+    def _tarihler(self):
+        return list(Transaction.objects.order_by('date').values_list('date', flat=True))
+
+    def test_duraklatilan_aylar_geriye_donuk_olusmaz(self):
+        """Şubat'ta durdurulup Mayıs'ta başlatılan kural, aradaki ayları atlar."""
+        # Ocak islemi olustu.
+        process_recurring(today=date(2026, 1, 10))
+        self.assertEqual(self._tarihler(), [date(2026, 1, 5)])
+
+        # Subat'ta durduruldu; Mart ve Nisan'da hicbir sey olusmamali.
+        self.kural.is_active = False
+        self.kural.save()
+        process_recurring(today=date(2026, 4, 10))
+        self.assertEqual(self._tarihler(), [date(2026, 1, 5)])
+
+        # Mayis'in 3'unde tekrar baslatildi.
+        self.kural.is_active = True
+        self.kural.resumed_on = date(2026, 5, 3)
+        self.kural.save()
+        process_recurring(today=date(2026, 5, 20))
+
+        # Sadece Mayis eklendi; Subat/Mart/Nisan yok.
+        self.assertEqual(self._tarihler(), [date(2026, 1, 5), date(2026, 5, 5)])
+
+    def test_baslatilan_ayin_gunu_gectiyse_o_ay_atlanir(self):
+        """Ayın 5'iyse ve ayın 10'unda başlatıldıysa o ay işlenmez."""
+        self.kural.resumed_on = date(2026, 5, 10)
+        self.kural.save()
+
+        process_recurring(today=date(2026, 5, 20))
+        self.assertEqual(self._tarihler(), [])   # Mayis 5 gecti, atlandi
+
+        process_recurring(today=date(2026, 6, 20))
+        self.assertEqual(self._tarihler(), [date(2026, 6, 5)])   # Haziran'dan devam
+
+    def test_silinen_islem_geri_gelmez(self):
+        """Kullanıcı otomatik işlemi silerse komut onu tekrar oluşturmaz."""
+        process_recurring(today=date(2026, 1, 10))
+        islem = Transaction.objects.get()
+
+        islem.delete()
+        self.assertEqual(Transaction.objects.count(), 0)
+
+        process_recurring(today=date(2026, 1, 20))
+        process_recurring(today=date(2026, 1, 25))
+
+        self.assertEqual(Transaction.objects.count(), 0)
+        # Damga duruyor: "bu ay islendi" bilgisi islemden bagimsiz.
+        self.assertEqual(RecurringRun.objects.filter(recurring=self.kural).count(), 1)
+
+    def test_yeniden_baslatinca_resumed_on_bugun_olur(self):
+        """Durdur/başlat düğmesi resumed_on alanını bugüne çeker."""
+        self.kural.is_active = False
+        self.kural.save()
+
+        self.client.login(username='ali', password=SIFRE)
+        self.client.post(reverse('recurring_toggle', args=[self.kural.id]))
+
+        self.kural.refresh_from_db()
+        self.assertTrue(self.kural.is_active)
+        self.assertEqual(self.kural.resumed_on, timezone.localdate())
+
+    def test_durdurunca_resumed_on_degismez(self):
+        """Durdurma işlemi resumed_on'a dokunmaz."""
+        self.kural.resumed_on = date(2026, 5, 3)
+        self.kural.save()
+
+        self.client.login(username='ali', password=SIFRE)
+        self.client.post(reverse('recurring_toggle', args=[self.kural.id]))
+
+        self.kural.refresh_from_db()
+        self.assertFalse(self.kural.is_active)
+        self.assertEqual(self.kural.resumed_on, date(2026, 5, 3))
