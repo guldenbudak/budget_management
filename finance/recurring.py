@@ -21,8 +21,12 @@ def sonraki_ay(period):
     return (period + timedelta(days=32)).replace(day=1)
 
 
-def process_recurring(today=None):
+def process_recurring(today=None, budgets=None):
     """Zamani gelmis ama henuz islenmemis aylar icin islem olusturur.
+
+    `budgets` verilirse SADECE o butcelerin kurallari islenir. Sayfa
+    acilisinda kullaniciyi ilgilendirmeyen butun kurallari taramamak icin.
+    Verilmezse (komut boyle cagiriyor) butun kurallar islenir.
 
     Iki seyi garanti eder:
 
@@ -41,6 +45,9 @@ def process_recurring(today=None):
     kurallar = (RecurringTransaction.objects
                 .filter(is_active=True)
                 .select_related('budget', 'category'))
+
+    if budgets is not None:
+        kurallar = kurallar.filter(budget__in=budgets)
 
     for kural in kurallar:
         baslangic = kural.effective_start()   # start_date ya da resumed_on

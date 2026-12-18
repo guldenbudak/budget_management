@@ -247,17 +247,14 @@ Maaş, kira, abonelik gibi her ay aynı gün tekrar eden kalemler için kural
 tanımlanır. Bütçe detay sayfasındaki **Otomatik işlemler** bölümünden eklenir,
 düzenlenir, durdurulur (silmeden) veya silinir.
 
-Kurallar kendi kendilerine işlemez; işlemleri şu komut oluşturur:
+Kurallar kendi kendilerine işlemez; birinin onları "işlemesi" gerekir.
+İşleme mantığı `finance/recurring.py` içindeki `process_recurring()`
+fonksiyonunda duruyor ve **iki ayrı yerden** çağrılabiliyor.
 
-```bash
-python manage.py process_recurring
-```
-
-Komut, başlangıç tarihinden bugüne kadar **zamanı gelmiş ama henüz
-işlenmemiş** ayları işler. Her ay için `RecurringRun` tablosuna bir damga
-atar; o damga varsa ay atlanır. Bu yüzden komut kaç kez çalıştırılırsa
-çalıştırılsın aynı işlemi ikinci kez oluşturmaz ve gönül rahatlığıyla her
-gün çalıştırılabilir.
+Her iki yolda da fonksiyon, başlangıç tarihinden bugüne kadar **zamanı gelmiş
+ama henüz işlenmemiş** ayları işler. Her ay için `RecurringRun` tablosuna bir
+damga atar; o damga varsa ay atlanır. Bu yüzden kaç kez çağrılırsa çağrılsın
+aynı işlem ikinci kez oluşmaz.
 
 ### Üç davranış kuralı
 
@@ -280,11 +277,46 @@ Geçmişe dönük sürpriz bir işlem çıkmaz.
 > *data migration* (`0006_backfill_recurring_runs`) ile geriye dönük
 > oluşturuldu. Yani eski veriler de korunur, tekrar oluşmaz.
 
-### PythonAnywhere'de günde bir kez çalıştırmak
+### Nasıl işleniyor? (şu anki yöntem: sayfa ziyareti)
 
-1. PythonAnywhere'de üstteki **Tasks** sekmesine gir.
-2. **Create a new scheduled task** kutusuna şu komutu yaz (kullanıcı adını
-   ve sanal ortam adını kendininkiyle değiştir):
+Ücretsiz PythonAnywhere hesabında zamanlanmış görev (scheduled task)
+kullanılamıyor. Bu yüzden işleme, **kullanıcı sayfayı açtığında** yapılıyor:
+
+| Sayfa | Ne işlenir |
+|---|---|
+| Panel (`DashboardView`) | Kullanıcının üyesi olduğu **tüm** bütçelerin kuralları |
+| Bütçe detayı (`budget_detail`) | Sadece **o** bütçenin kuralları |
+
+İkisinde de işleme, gelir/gider toplamları **hesaplanmadan önce** çalışır;
+böylece o gün oluşan işlem rakamlara hemen yansır.
+
+Kullanıcı yalnızca **kendi** bütçelerinin kurallarını tetikleyebilir:
+`process_recurring(budgets=...)` parametresi işlemeyi o bütçelerle sınırlar,
+ve bütçe detayında üyelik kontrolü (`get_user_budget`) zaten bundan önce
+yapılmış olur.
+
+Sayfa yüz kez açılsa da `RecurringRun` damgası sayesinde aynı ay iki kez
+işlenmez.
+
+**Artısı:** Sunucuda ekstra bir ayar gerekmez, ücretsiz hesapta çalışır.
+**Eksisi:** Kimse siteye girmezse işlem oluşmaz. Ama ilk giren kişi geçmişe
+dönük eksik ayların hepsini birden oluşturduğu için veri kaybolmaz, sadece
+gecikir.
+
+### İleride: zamanlanmış görev
+
+Komut yerinde duruyor; ücretli hesaba geçilirse ya da başka bir sunucu
+kullanılırsa sayfa ziyaretine gerek kalmadan çalıştırılabilir:
+
+```bash
+python manage.py process_recurring
+```
+
+PythonAnywhere'de kurulumu:
+
+1. Üstteki **Tasks** sekmesine gir.
+2. **Create a new scheduled task** kutusuna şunu yaz (kullanıcı adını ve
+   sanal ortam adını kendininkiyle değiştir):
 
    ```
    /home/Guldenbdk/.virtualenvs/budge/bin/python /home/Guldenbdk/budget_management/manage.py process_recurring
@@ -294,13 +326,12 @@ Geçmişe dönük sürpriz bir işlem çıkmaz.
 4. **Create** butonuna bas.
 
 > **Not:** Sunucudaki saat UTC'dir, Türkiye saati değil. `02:00 UTC`,
-> Türkiye'de sabah `05:00` demektir. Ayın 1'indeki bir kural için bu fark
-> önemli değil, çünkü komut geçmişe dönük olarak da çalışır: bir gün
-> atlansa bile ertesi gün eksik işlemi oluşturur.
+> Türkiye'de sabah `05:00` demektir. Bu fark önemli değil, çünkü komut
+> geçmişe dönük de çalışır: bir gün atlansa bile ertesi gün eksik işlemi
+> oluşturur.
 
-Ücretsiz hesapta günde **bir** zamanlanmış görev hakkı vardır; bu özellik
-için bu yeterli. Çalışıp çalışmadığını Tasks sayfasındaki log bağlantısından
-görebilirsin.
+İki yöntem birlikte de çalışabilir — aynı damga tablosuna baktıkları için
+çakışmazlar.
 
 ---
 
@@ -326,7 +357,7 @@ görebilirsin.
 python manage.py test
 ```
 
-`finance/tests.py` içinde 23 test var.
+`finance/tests.py` içinde 27 test var.
 
 ### Temel testler
 
@@ -415,3 +446,17 @@ python manage.py test
 
 23. **`test_formda_is_active_degismezse_resumed_on_yazilmaz`** — Sadece tutarı
     değiştirmek `resumed_on`'a dokunmuyor.
+
+### Sayfa ziyaretinde işleme
+
+24. **`test_butce_sayfasi_acilinca_islem_olusur`** — Zamanı gelmiş kural varken
+    bütçe sayfası açılınca işlem oluşuyor ve o ayın gelir toplamına dahil
+    oluyor (işleme, hesaplamadan önce çalışıyor).
+
+25. **`test_panel_acilinca_islem_olusur`** — Panel sayfası da tetikliyor.
+
+26. **`test_sayfa_iki_kez_acilinca_tekrar_olusmaz`** — Sayfa üç kez açılıyor,
+    tek işlem ve tek damga kalıyor.
+
+27. **`test_baskasinin_kurali_tetiklenmez`** — Ayşe kendi panelini açınca
+    Ali'nin kuralı işlenmiyor; Ali girince işleniyor.

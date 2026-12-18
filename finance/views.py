@@ -14,6 +14,7 @@ from .forms import (TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm,
                     RecurringTransactionForm)
 from .models import Membership, Budget, MoneyKind
 from .utils import get_user_budget, get_editable_transaction, get_editable_recurring
+from .recurring import process_recurring
 from django.db.models import Sum, Q
 from django.utils import timezone
 
@@ -23,6 +24,13 @@ class DashboardView(LoginRequiredMixin, ListView):
     context_object_name = 'budgets'
 
     def get_queryset(self):
+        # Ucretsiz sunucuda zamanlanmis gorev yok; otomatik islemleri
+        # kullanici sayfayi acinca isliyoruz. Toplamlar HESAPLANMADAN once
+        # calismali ki yeni islemler rakamlara dahil olsun.
+        # Damga tablosu sayesinde sayfa kac kez acilirsa acilsin
+        # ayni ay iki kez islenmez.
+        process_recurring(budgets=self.request.user.budgets.all())
+
         bu_ay = date.today().replace(day=1)
         budgets = self.request.user.budgets.annotate(
             income=Sum('transactions__amount',
@@ -79,6 +87,11 @@ class TransactionCreateView(LoginRequiredMixin, CreateView):
 @login_required
 def budget_detail(request, budget_id):
     budget = get_user_budget(request.user, budget_id)
+
+    # Bu butcenin otomatik islemlerini, toplamlar hesaplanmadan ONCE isle.
+    # get_user_budget zaten uyelik kontrolunu yapti: kullanici sadece
+    # kendi butcesinin kurallarini tetikleyebilir.
+    process_recurring(budgets=[budget])
 
     # Adresteki ?month=2026-10 degerini oku.
     # Yoksa ya da bicimi bozuksa strptime ValueError atar, bu aya doneriz.

@@ -453,3 +453,68 @@ class RecurringPauseTests(TestCase):
         self.kural.refresh_from_db()
         self.assertFalse(self.kural.is_active)
         self.assertEqual(self.kural.resumed_on, date(2026, 5, 3))
+
+
+class RecurringOnPageVisitTests(TestCase):
+    """Otomatik işlemler sayfa açılınca işleniyor mu?
+
+    Ücretsiz sunucuda zamanlanmış görev yok; işi sayfa ziyareti tetikliyor.
+    """
+
+    def setUp(self):
+        self.ali = User.objects.create_user(username='ali', password=SIFRE)
+        self.butce = Budget.objects.get(owner=self.ali)
+        # Gunu AYIN 1'i: bugun ayin kacinda olursak olalim zamani gelmis olur.
+        self.kural = RecurringTransaction.objects.create(
+            budget=self.butce,
+            category=self.butce.categories.get(name='Maaş'),
+            created_by=self.ali,
+            kind=MoneyKind.INCOME,
+            amount=Decimal('32000'),
+            description='Maaş',
+            day_of_month=1,
+            start_date=timezone.localdate().replace(day=1),
+        )
+
+    def test_butce_sayfasi_acilinca_islem_olusur(self):
+        self.client.login(username='ali', password=SIFRE)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+        response = self.client.get(reverse('budget_detail', args=[self.butce.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Transaction.objects.count(), 1)
+        # Yeni islem toplamlara da girmis olmali (hesaplamadan once islendi).
+        self.assertEqual(response.context['income'], Decimal('32000'))
+
+    def test_panel_acilinca_islem_olusur(self):
+        self.client.login(username='ali', password=SIFRE)
+
+        self.client.get(reverse('dashboard'))
+
+        self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_sayfa_iki_kez_acilinca_tekrar_olusmaz(self):
+        self.client.login(username='ali', password=SIFRE)
+
+        self.client.get(reverse('budget_detail', args=[self.butce.id]))
+        self.client.get(reverse('budget_detail', args=[self.butce.id]))
+        self.client.get(reverse('dashboard'))
+
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertEqual(RecurringRun.objects.count(), 1)
+
+    def test_baskasinin_kurali_tetiklenmez(self):
+        """Ayşe kendi sayfasını açınca Ali'nin kuralı işlenmemeli."""
+        User.objects.create_user(username='ayse', password=SIFRE)
+
+        self.client.login(username='ayse', password=SIFRE)
+        self.client.get(reverse('dashboard'))
+
+        self.assertEqual(Transaction.objects.filter(recurring=self.kural).count(), 0)
+
+        # Ali girince kendi kurali islenir.
+        self.client.login(username='ali', password=SIFRE)
+        self.client.get(reverse('dashboard'))
+
+        self.assertEqual(Transaction.objects.filter(recurring=self.kural).count(), 1)
