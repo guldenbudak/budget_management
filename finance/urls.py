@@ -6,7 +6,7 @@ urlpatterns = [
     path('', views.DashboardView.as_view(), name='dashboard'),
     path('budgets/<int:budget_id>/', views.budget_detail, name='budget_detail'),
     path('budgets/<int:budget_id>/add/', views.TransactionCreateView.as_view(), name='transaction_create'),
-    path('transactions/<int:transaction_id>/edit/', views.transaction_edit, name='transaction_edit'),
+    path('transactions/<int:transaction_id>/edit/', views.TransactionUpdateView.as_view(), name='transaction_edit'),
     path('transactions/<int:transaction_id>/delete/', views.transaction_delete, name='transaction_delete'),
     path('budgets/<int:budget_id>/categories/new/', views.category_create,
          name='category_create'),
