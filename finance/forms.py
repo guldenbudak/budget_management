@@ -26,7 +26,7 @@ class TransactionForm(forms.ModelForm):
     class Meta:
         model = Transaction
         widgets = {
-            'date': forms.DateInput(attrs={'type': 'date'}),
+            'date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'category': CategorySelect(),
         }
         fields = ['kind', 'category', 'amount', 'date', 'description']

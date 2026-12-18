@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import Budget, Membership, MoneyKind, Transaction
 
@@ -136,3 +137,42 @@ class MonthlyTotalsTests(TestCase):
         self.assertEqual(response.context['income'], Decimal('32000'))
         self.assertEqual(response.context['expense'], Decimal('8250'))
         self.assertEqual(response.context['remaining'], Decimal('23750'))
+
+
+class TransactionDateDefaultTests(TestCase):
+    """Yeni işlem formunda tarih bugünle dolu gelir."""
+
+    def test_create_form_date_defaults_to_today(self):
+        ali = User.objects.create_user(username='ali', password=SIFRE)
+        butce = Budget.objects.get(owner=ali)
+
+        self.client.login(username='ali', password=SIFRE)
+        response = self.client.get(reverse('transaction_create', args=[butce.id]))
+
+        # initial = formun "kutulara onceden yazilmis" degerleri.
+        bugun = timezone.localdate()
+        self.assertEqual(response.context['form'].initial['date'], bugun)
+        # Tarayicidaki <input type="date"> sadece YYYY-AA-GG bicimini kabul eder.
+        # Bicim yanlis olursa kutu bos gorunur, o yuzden ciktiyi da kontrol ediyoruz.
+        self.assertContains(response, f'value="{bugun.isoformat()}"')
+
+    def test_edit_form_keeps_transactions_own_date(self):
+        ali = User.objects.create_user(username='ali', password=SIFRE)
+        butce = Budget.objects.get(owner=ali)
+        gecmis = timezone.localdate() - timedelta(days=10)
+
+        islem = Transaction.objects.create(
+            budget=butce,
+            category=butce.categories.get(name='Market'),
+            created_by=ali,
+            kind=MoneyKind.EXPENSE,
+            amount=Decimal('250'),
+            date=gecmis,
+        )
+
+        self.client.login(username='ali', password=SIFRE)
+        response = self.client.get(reverse('transaction_edit', args=[islem.id]))
+
+        # Duzenlemede bugun DEGIL, islemin kendi tarihi gelmeli.
+        self.assertEqual(response.context['form'].initial['date'], gecmis)
+        self.assertContains(response, f'value="{gecmis.isoformat()}"')
