@@ -7,12 +7,13 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
 from django.db.transaction import atomic
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import ListView, CreateView, UpdateView, DeleteView
+from django.views.generic import ListView, CreateView, UpdateView, DeleteView, View
 from django.urls import reverse
 
-from .forms import TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm
+from .forms import (TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm,
+                    RecurringTransactionForm)
 from .models import Membership, Budget, MoneyKind
-from .utils import get_user_budget, get_editable_transaction
+from .utils import get_user_budget, get_editable_transaction, get_editable_recurring
 from django.db.models import Sum, Q
 from django.utils import timezone
 
@@ -111,6 +112,12 @@ def budget_detail(request, budget_id):
     for t in page_obj:
         t.editable = t.can_edit(request.user)
     memberships = budget.memberships.select_related('user')
+
+    # Otomatik islem kurallari. Listeyi butun uyeler gorur ama
+    # duzenleme/silme hakki yine can_edit'e bagli.
+    recurrings = budget.recurrings.select_related('category', 'created_by')
+    for r in recurrings:
+        r.editable = r.can_edit(request.user)
     is_owner = budget.is_owner(request.user)
     income = tx_qs.filter(kind=MoneyKind.INCOME).aggregate(total=Sum('amount'))['total'] or 0
     expense = tx_qs.filter(kind=MoneyKind.EXPENSE).aggregate(total=Sum('amount'))['total'] or 0
@@ -132,6 +139,7 @@ def budget_detail(request, budget_id):
 
     return render(request, 'finance/budget_detail.html',
                   {'budget': budget,
+                   'recurrings': recurrings,
                    'page_obj': page_obj,
                    'memberships': memberships,
                    'is_owner': is_owner,
@@ -188,6 +196,104 @@ class TransactionDeleteView(LoginRequiredMixin, DeleteView):
 
     def get_success_url(self):
         return reverse('budget_detail', args=[self.object.budget_id])
+
+
+# --------------------------------------------------------------------------
+# Otomatik (tekrarlayan) islemler
+# --------------------------------------------------------------------------
+
+class RecurringCreateView(LoginRequiredMixin, CreateView):
+    """Yeni kural: "her ayin 5'inde maas" gibi."""
+
+    form_class = RecurringTransactionForm
+    template_name = 'finance/recurring_form.html'
+
+    def get_budget(self):
+        if not hasattr(self, 'budget'):
+            self.budget = get_user_budget(self.request.user, self.kwargs['budget_id'])
+        return self.budget
+
+    def get_initial(self):
+        initial = super().get_initial()
+        initial['start_date'] = timezone.localdate()
+        return initial
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['budget'] = self.get_budget()
+        return kwargs
+
+    def form_valid(self, form):
+        form.instance.budget = self.get_budget()
+        form.instance.created_by = self.request.user
+        messages.success(self.request, 'Otomatik işlem eklendi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('budget_detail', args=[self.kwargs['budget_id']])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['budget'] = self.get_budget()
+        return context
+
+
+class RecurringUpdateView(LoginRequiredMixin, UpdateView):
+    form_class = RecurringTransactionForm
+    template_name = 'finance/recurring_form.html'
+
+    def get_object(self, queryset=None):
+        return get_editable_recurring(self.request.user, self.kwargs['recurring_id'])
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['budget'] = self.object.budget
+        return kwargs
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Otomatik işlem güncellendi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('budget_detail', args=[self.object.budget_id])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['budget'] = self.object.budget
+        return context
+
+
+class RecurringDeleteView(LoginRequiredMixin, DeleteView):
+    template_name = 'finance/recurring_confirm_delete.html'
+    context_object_name = 'recurring'
+
+    def get_object(self, queryset=None):
+        return get_editable_recurring(self.request.user, self.kwargs['recurring_id'])
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Otomatik işlem silindi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('budget_detail', args=[self.object.budget_id])
+
+
+class RecurringToggleView(LoginRequiredMixin, View):
+    """Kurali duraklatir ya da tekrar baslatir.
+
+    Sadece POST: durum degistiren bir islem oldugu icin GET ile calismaz.
+    """
+
+    def post(self, request, recurring_id):
+        recurring = get_editable_recurring(request.user, recurring_id)
+        recurring.is_active = not recurring.is_active
+        recurring.save(update_fields=['is_active'])
+
+        if recurring.is_active:
+            messages.success(request, 'Otomatik işlem yeniden başlatıldı.')
+        else:
+            messages.success(request, 'Otomatik işlem durduruldu.')
+        return redirect('budget_detail', recurring.budget_id)
 
 
 @login_required

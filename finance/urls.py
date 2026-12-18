@@ -8,6 +8,16 @@ urlpatterns = [
     path('budgets/<int:budget_id>/add/', views.TransactionCreateView.as_view(), name='transaction_create'),
     path('transactions/<int:transaction_id>/edit/', views.TransactionUpdateView.as_view(), name='transaction_edit'),
     path('transactions/<int:transaction_id>/delete/', views.TransactionDeleteView.as_view(), name='transaction_delete'),
+    # --- Otomatik (tekrarlayan) islemler ---
+    path('budgets/<int:budget_id>/recurring/new/',
+         views.RecurringCreateView.as_view(), name='recurring_create'),
+    path('recurring/<int:recurring_id>/edit/',
+         views.RecurringUpdateView.as_view(), name='recurring_edit'),
+    path('recurring/<int:recurring_id>/delete/',
+         views.RecurringDeleteView.as_view(), name='recurring_delete'),
+    path('recurring/<int:recurring_id>/toggle/',
+         views.RecurringToggleView.as_view(), name='recurring_toggle'),
+
     path('budgets/<int:budget_id>/categories/new/', views.category_create,
          name='category_create'),
     path('budgets/new/', views.budget_create, name='budget_create'),
