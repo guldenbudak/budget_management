@@ -1,5 +1,5 @@
 from django import forms
-from .models import Transaction, Budget, Category
+from .models import Transaction, Budget, Category, RecurringTransaction
 
 
 class CategorySelect(forms.Select):
@@ -110,4 +110,45 @@ class CategoryForm(forms.ModelForm):
                     'Bu bütçede aynı türde "%(ad)s" kategorisi zaten var.',
                     params={'ad': name},
                 )
+        return cleaned
+
+
+class RecurringTransactionForm(forms.ModelForm):
+    """Otomatik islem kurali formu.
+
+    TransactionForm'a cok benziyor; farki "tarih" yerine "ayin kacinda"
+    sorusu olmasi. Kategori suzme mantigi aynen ayni.
+    """
+
+    class Meta:
+        model = RecurringTransaction
+        widgets = {
+            'category': CategorySelect(),
+            'start_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'day_of_month': forms.NumberInput(attrs={'min': 1, 'max': 31}),
+        }
+        fields = ['kind', 'category', 'amount', 'day_of_month',
+                  'start_date', 'description', 'is_active']
+        help_texts = {
+            'day_of_month': '31 yazarsan 30 ve 28 çeken aylarda ayın son gününde işlenir.',
+            'is_active': 'İşareti kaldırırsan kural silinmeden durdurulur.',
+        }
+
+    def __init__(self, *args, budget=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if budget:
+            self.fields['category'].queryset = budget.categories.all()
+
+    def clean_amount(self):
+        amount = self.cleaned_data['amount']
+        if amount <= 0:
+            raise forms.ValidationError('Tutar 0 veya negatif olamaz.')
+        return amount
+
+    def clean(self):
+        cleaned = super().clean()
+        kind = cleaned.get('kind')
+        category = cleaned.get('category')
+        if kind and category and category.kind != kind:
+            raise forms.ValidationError('Seçilen kategori işlem türüyle uyuşmuyor.')
         return cleaned

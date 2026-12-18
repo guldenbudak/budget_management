@@ -1,7 +1,7 @@
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 
-from .models import Budget, Transaction
+from .models import Budget, RecurringTransaction, Transaction
 
 
 def get_user_budget(user, budget_id):
@@ -24,3 +24,19 @@ def get_editable_transaction(user, transaction_id):
     if not transaction.can_edit(user):
         raise PermissionDenied
     return transaction
+
+
+def get_editable_recurring(user, recurring_id):
+    """Kullanicinin duzenleyebilecegi otomatik islem kuralini doner.
+
+    get_editable_transaction ile ayni mantik: uyesi olmadigi butcenin
+    kurali icin 404, uye ama yetkisi yoksa 403.
+    """
+    recurring = get_object_or_404(
+        RecurringTransaction.objects.select_related('budget'),
+        pk=recurring_id,
+        budget__members=user,
+    )
+    if not recurring.can_edit(user):
+        raise PermissionDenied
+    return recurring

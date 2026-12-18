@@ -281,6 +281,75 @@
         </section>
 
 
+        {# ---- Otomatik islemler ---- #}
+        <section class="kart" style="overflow:hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;
+                        gap:10px;padding:18px 20px 10px">
+                <div>
+                    <div style="font-size:16px;font-weight:600">Otomatik işlemler</div>
+                    <div style="font-size:12px;color:var(--metin-soluk)">
+                        Her ay kendiliğinden eklenir
+                    </div>
+                </div>
+                <a href="{% url 'recurring_create' budget.id %}" class="dugme"
+                   style="height:30px;padding:0 10px;font-size:13px">
+                    <i class="bi bi-plus-lg"></i>Ekle
+                </a>
+            </div>
+
+            {% for kural in recurrings %}
+                <div style="display:flex;align-items:center;gap:10px;padding:10px 20px;
+                            font-size:14px;{% if not kural.is_active %}opacity:.55{% endif %}">
+                    <div style="width:36px;height:36px;border-radius:10px;background:var(--zemin);
+                                display:flex;flex-direction:column;align-items:center;
+                                justify-content:center;line-height:1.1;flex:none">
+                        <span style="font-size:14px;font-weight:600">{{ kural.day_of_month }}</span>
+                        <span style="font-size:9px;color:var(--metin-soluk)">her ay</span>
+                    </div>
+
+                    <div style="flex:1;min-width:0">
+                        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                            {{ kural.category.name }}
+                            {% if not kural.is_active %}
+                                <span style="font-size:11px;color:var(--metin-soluk)">(durduruldu)</span>
+                            {% endif %}
+                        </div>
+                        <div style="font-size:12px;color:var(--metin-soluk);overflow:hidden;
+                                    text-overflow:ellipsis;white-space:nowrap">
+                            {{ kural.description|default:'Açıklama yok' }}
+                        </div>
+                    </div>
+
+                    <span style="font-weight:600;white-space:nowrap;
+                                 color:{% if kural.kind == 'income' %}var(--yesil){% else %}var(--kirmizi){% endif %}">
+                        {% if kural.kind == 'income' %}+{% else %}−{% endif %}{{ kural.amount|floatformat:0 }} ₺
+                    </span>
+
+                    {# Duzenleme/durdurma/silme sadece yetkisi olana. #}
+                    {% if kural.editable %}
+                        {# Durum degistirdigi icin POST; GET ile calismaz. #}
+                        <form method="post" action="{% url 'recurring_toggle' kural.id %}"
+                              style="display:inline">
+                            {% csrf_token %}
+                            <button type="submit" class="ikon-dugme"
+                                    title="{% if kural.is_active %}Durdur{% else %}Yeniden başlat{% endif %}">
+                                <i class="bi {% if kural.is_active %}bi-pause{% else %}bi-play{% endif %}"></i>
+                            </button>
+                        </form>
+                        <a href="{% url 'recurring_edit' kural.id %}" class="ikon-dugme"
+                           title="Düzenle"><i class="bi bi-pencil"></i></a>
+                    {% endif %}
+                </div>
+            {% empty %}
+                <div style="font-size:13px;color:var(--metin-soluk);padding:4px 20px 18px">
+                    Henüz otomatik işlem yok. Maaş, kira gibi her ay tekrarlayan
+                    kalemleri buraya ekleyebilirsin.
+                </div>
+            {% endfor %}
+            <div style="height:8px"></div>
+        </section>
+
+
         {% if budget.kind == 'household' %}
             {# ---- Kim ne kadar harcadi ---- #}
             <section class="kart" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px">
@@ -407,6 +476,17 @@
     .sekme span { font-size: 12px; color: var(--metin-soluk); }
 
     /* Secili sekme: beyaz zemin + hafif golge, kagit gibi one cikiyor. */
+    /* Listelerdeki kucuk ikon butonlari (durdur / duzenle). */
+    .ikon-dugme {
+        flex: none;
+        width: 28px; height: 28px;
+        display: flex; align-items: center; justify-content: center;
+        border: 0; border-radius: 8px;
+        background: transparent; cursor: pointer;
+        color: var(--metin-soluk); font-size: 14px; text-decoration: none;
+    }
+    .ikon-dugme:hover { background: var(--zemin); color: var(--metin); text-decoration: none; }
+
     .sekme.secili {
         background: var(--kart); color: var(--metin);
         box-shadow: 0 1px 2px rgba(20,24,18,.10);

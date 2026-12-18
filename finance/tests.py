@@ -6,7 +6,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Budget, Membership, MoneyKind, Transaction
+from .models import Budget, Membership, MoneyKind, RecurringTransaction, Transaction
+from .recurring import process_recurring
 
 SIFRE = 'Test12345!'
 
@@ -176,3 +177,125 @@ class TransactionDateDefaultTests(TestCase):
         # Duzenlemede bugun DEGIL, islemin kendi tarihi gelmeli.
         self.assertEqual(response.context['form'].initial['date'], gecmis)
         self.assertContains(response, f'value="{gecmis.isoformat()}"')
+
+
+class RecurringTransactionTests(TestCase):
+    """Otomatik (tekrarlayan) işlemler."""
+
+    def setUp(self):
+        self.ali = User.objects.create_user(username='ali', password=SIFRE)
+        self.butce = Budget.objects.get(owner=self.ali)
+        self.maas = self.butce.categories.get(name='Maaş')
+
+    def _kural(self, **degisiklikler):
+        varsayilan = {
+            'budget': self.butce,
+            'category': self.maas,
+            'created_by': self.ali,
+            'kind': MoneyKind.INCOME,
+            'amount': Decimal('32000'),
+            'description': 'Maaş',
+            'day_of_month': 5,
+            'start_date': date(2026, 1, 1),
+        }
+        varsayilan.update(degisiklikler)
+        return RecurringTransaction.objects.create(**varsayilan)
+
+    def test_islem_olusur(self):
+        """Zamanı gelmiş kural için işlem oluşur."""
+        kural = self._kural()
+
+        process_recurring(today=date(2026, 1, 10))
+
+        islem = Transaction.objects.get(recurring=kural)
+        self.assertEqual(islem.date, date(2026, 1, 5))
+        self.assertEqual(islem.amount, Decimal('32000'))
+        self.assertEqual(islem.kind, MoneyKind.INCOME)
+        # Olusan islemin sahibi, kurali ekleyen kisi olmali.
+        self.assertEqual(islem.created_by, self.ali)
+
+    def test_iki_kez_calistirinca_tekrar_olusmaz(self):
+        """Komut kaç kez çalışırsa çalışsın aynı ay için tek işlem olur."""
+        self._kural()
+
+        process_recurring(today=date(2026, 1, 10))
+        process_recurring(today=date(2026, 1, 10))
+        process_recurring(today=date(2026, 1, 20))
+
+        self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_pasif_kural_islem_olusturmaz(self):
+        """is_active=False olan kural atlanır."""
+        self._kural(is_active=False)
+
+        process_recurring(today=date(2026, 1, 10))
+
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_ay_sonu_kaymasi(self):
+        """Ayın 31'i seçilmişse kısa aylarda son güne kayar."""
+        self._kural(day_of_month=31, start_date=date(2026, 1, 1))
+
+        process_recurring(today=date(2026, 4, 30))
+
+        tarihler = list(Transaction.objects.order_by('date').values_list('date', flat=True))
+        self.assertEqual(tarihler, [
+            date(2026, 1, 31),   # Ocak 31 cekiyor
+            date(2026, 2, 28),   # Subat 28 -> son gun
+            date(2026, 3, 31),
+            date(2026, 4, 30),   # Nisan 30 -> son gun
+        ])
+
+    def test_gelecekteki_gun_icin_islem_olusmaz(self):
+        """Ayın 5'i gelmeden işlem oluşmamalı."""
+        self._kural(day_of_month=5, start_date=date(2026, 1, 1))
+
+        process_recurring(today=date(2026, 1, 3))
+
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_liste_kisisel_butcede_de_gorunur(self):
+        """Otomatik işlemler bölümü ev bütçesine özel değil."""
+        kural = self._kural()
+
+        self.client.login(username='ali', password=SIFRE)
+        response = self.client.get(reverse('budget_detail', args=[self.butce.id]))
+
+        self.assertContains(response, 'Otomatik işlemler')
+        self.assertIn(kural, response.context['recurrings'])
+
+    def test_uye_olmayan_kurali_goremez_ve_duzenleyemez(self):
+        """Başka bütçenin kuralına erişen kullanıcı 404 alır."""
+        User.objects.create_user(username='ayse', password=SIFRE)
+        kural = self._kural()
+
+        self.client.login(username='ayse', password=SIFRE)
+
+        self.assertEqual(
+            self.client.get(reverse('recurring_edit', args=[kural.id])).status_code, 404)
+        self.assertEqual(
+            self.client.get(reverse('recurring_delete', args=[kural.id])).status_code, 404)
+        self.assertEqual(
+            self.client.post(reverse('recurring_toggle', args=[kural.id])).status_code, 404)
+
+    def test_uye_baskasinin_kuralini_duzenleyemez(self):
+        """Bütçeye üye ama kuralı o eklememiş: 403 (Transaction ile aynı kural)."""
+        ayse = User.objects.create_user(username='ayse', password=SIFRE)
+        ev = Budget.objects.create(name='Ev', owner=self.ali, kind=Budget.Kind.HOUSEHOLD)
+        Membership.objects.create(user=self.ali, budget=ev, role=Membership.Role.OWNER)
+        Membership.objects.create(user=ayse, budget=ev, role=Membership.Role.MEMBER)
+
+        kural = self._kural(budget=ev, category=ev.categories.get(name='Kira'),
+                            kind=MoneyKind.EXPENSE, created_by=self.ali)
+
+        self.client.login(username='ayse', password=SIFRE)
+
+        self.assertEqual(
+            self.client.get(reverse('recurring_edit', args=[kural.id])).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse('recurring_toggle', args=[kural.id])).status_code, 403)
+
+        # Ama listede gorebilmeli.
+        response = self.client.get(reverse('budget_detail', args=[ev.id]))
+        self.assertContains(response, 'Otomatik işlemler')
+        self.assertIn(kural, response.context['recurrings'])

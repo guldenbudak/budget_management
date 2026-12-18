@@ -108,9 +108,37 @@ Bütçe açılınca signal 9 varsayılan kategori ekler (6 gider + 3 gelir).
 | `date`        | DateField                   | İşlemin olduğu gün                        |
 | `description` | CharField(200), blank       | İsteğe bağlı                              |
 | `created_at`  | DateTimeField               | Kaydın girildiği an                       |
+| `recurring`   | FK → RecurringTransaction, **SET_NULL**, boş olabilir | İşlem bir otomatik kuraldan mı doğdu |
+| `recurring_period` | DateField, boş olabilir | Hangi ay için üretildi (hep ayın 1'i) |
 
 `Meta.ordering = ['-date', '-created_at']` — en yeni üstte.
 `can_edit(user)` metodu: işlemi ekleyen kişi veya bütçe sahibi mi?
+
+`UniqueConstraint(['recurring', 'recurring_period'])` — aynı kural aynı ay için
+ikinci bir işlem oluşturamaz. Elle eklenen işlemlerde iki alan da boş kalır;
+veritabanı `NULL`'ları birbirine eşit saymadığı için onları kısıtlamaz.
+
+### RecurringTransaction
+
+Tekrarlayan işlem **kuralı**: "her ayın 5'inde maaş", "her ayın 1'inde kira".
+Kendisi bir işlem değil, işlem üretme tarifi.
+
+| Alan            | Tip                         | Not                                        |
+|-----------------|-----------------------------|--------------------------------------------|
+| `budget`        | FK → Budget, **CASCADE**    | Bütçe silinirse kurallar da gider           |
+| `category`      | FK → Category, **RESTRICT** | Kuralda kullanılan kategori silinemez       |
+| `created_by`    | FK → User, **SET_NULL**     | Üretilen işlemler bu kişinin adına yazılır  |
+| `kind`          | CharField(10)               | `income` / `expense`                        |
+| `amount`        | DecimalField(12, 2)         | Her ay eklenecek tutar                      |
+| `day_of_month`  | PositiveSmallInteger (1-31) | Ayın kaçında işlensin                       |
+| `is_active`     | BooleanField                | Silmeden duraklatmak için                   |
+| `start_date`    | DateField                   | Bu tarihten önce işlem üretilmez            |
+| `description`   | CharField(200), blank       | İsteğe bağlı                                |
+
+`can_edit(user)` kuralı `Transaction` ile birebir aynı: ekleyen kişi veya bütçe sahibi.
+
+`date_for_period(period)` — ayın 31'i seçilmişse ve ay 30 (ya da Şubat'ta 28/29)
+çekiyorsa işlem **ayın son gününde** oluşur.
 
 ### Ortak seçenek sınıfı
 
@@ -193,6 +221,47 @@ Ayrı bir durum: kullanıcı **hesabını tamamen silerse** isim gerçekten gitm
 
 ---
 
+## Otomatik (Tekrarlayan) İşlemler
+
+Maaş, kira, abonelik gibi her ay aynı gün tekrar eden kalemler için kural
+tanımlanır. Bütçe detay sayfasındaki **Otomatik işlemler** bölümünden eklenir,
+düzenlenir, durdurulur (silmeden) veya silinir.
+
+Kurallar kendi kendilerine işlemez; işlemleri şu komut oluşturur:
+
+```bash
+python manage.py process_recurring
+```
+
+Komut, başlangıç tarihinden bugüne kadar **zamanı gelmiş ama henüz
+oluşturulmamış** işlemleri oluşturur. Kaç kez çalıştırılırsa çalıştırılsın
+aynı işlemi ikinci kez oluşturmaz (veritabanındaki `UniqueConstraint` bunu
+garanti eder), bu yüzden gönül rahatlığıyla her gün çalıştırılabilir.
+
+### PythonAnywhere'de günde bir kez çalıştırmak
+
+1. PythonAnywhere'de üstteki **Tasks** sekmesine gir.
+2. **Create a new scheduled task** kutusuna şu komutu yaz (kullanıcı adını
+   ve sanal ortam adını kendininkiyle değiştir):
+
+   ```
+   /home/Guldenbdk/.virtualenvs/budge/bin/python /home/Guldenbdk/budget_management/manage.py process_recurring
+   ```
+
+3. **Daily** seçeneğini işaretle ve bir saat seç (örneğin `02:00` UTC).
+4. **Create** butonuna bas.
+
+> **Not:** Sunucudaki saat UTC'dir, Türkiye saati değil. `02:00 UTC`,
+> Türkiye'de sabah `05:00` demektir. Ayın 1'indeki bir kural için bu fark
+> önemli değil, çünkü komut geçmişe dönük olarak da çalışır: bir gün
+> atlansa bile ertesi gün eksik işlemi oluşturur.
+
+Ücretsiz hesapta günde **bir** zamanlanmış görev hakkı vardır; bu özellik
+için bu yeterli. Çalışıp çalışmadığını Tasks sayfasındaki log bağlantısından
+görebilirsin.
+
+---
+
 ## Ekran Görüntüleri
 
 ![Kayıt ol ekranı](docs/01-kayit.png)
@@ -215,7 +284,9 @@ Ayrı bir durum: kullanıcı **hesabını tamamen silerse** isim gerçekten gitm
 python manage.py test
 ```
 
-`finance/tests.py` içinde 6 test var:
+`finance/tests.py` içinde 16 test var.
+
+### Temel testler
 
 1. **`test_anonymous_user_redirected_to_login`** — Giriş yapmamış biri panele
    gitmeye çalışırsa login sayfasına yönlendirilmeli; dashboard'u kimse
@@ -238,3 +309,41 @@ python manage.py test
 
 6. **`test_totals_only_count_selected_month`** — Aylar birbirine karışmaz;
    geçen ayın işlemi bu ayın toplamına girmemeli, her ay ayrı hesaplanır.
+
+### Form tarihi
+
+7. **`test_create_form_date_defaults_to_today`** — Yeni işlem formu açılınca
+   tarih kutusu bugünle dolu gelmeli. Hem formun `initial` değeri hem de
+   ekrana basılan HTML kontrol edilir; biçim yanlış olursa tarayıcıda kutu
+   boş görünür.
+
+8. **`test_edit_form_keeps_transactions_own_date`** — Düzenleme sayfasında
+   bugünün tarihi değil, işlemin kendi tarihi gelmeli.
+
+### Otomatik (tekrarlayan) işlemler
+
+9. **`test_islem_olusur`** — Zamanı gelmiş kural için işlem oluşuyor mu,
+   tarihi ve tutarı doğru mu, işlemi kuralı ekleyen kişinin adına mı yazıyor.
+
+10. **`test_iki_kez_calistirinca_tekrar_olusmaz`** — Komut üç kez
+    çalıştırılsa bile aynı ay için tek işlem kalıyor.
+
+11. **`test_pasif_kural_islem_olusturmaz`** — Durdurulmuş (`is_active=False`)
+    kural atlanıyor.
+
+12. **`test_ay_sonu_kaymasi`** — Ayın 31'i seçilmiş bir kural için Ocak'ta 31,
+    Şubat'ta 28, Nisan'da 30 tarihli işlem oluşuyor.
+
+13. **`test_gelecekteki_gun_icin_islem_olusmaz`** — Ayın 5'i gelmeden işlem
+    oluşmuyor.
+
+14. **`test_liste_kisisel_butcede_de_gorunur`** — "Otomatik işlemler" bölümü
+    sadece ev bütçelerine değil, kişisel bütçeye de çıkıyor.
+
+15. **`test_uye_olmayan_kurali_goremez_ve_duzenleyemez`** — Başka bütçenin
+    kuralına erişmeye çalışan kullanıcı düzenleme, silme ve durdurma
+    adreslerinin üçünde de 404 alıyor.
+
+16. **`test_uye_baskasinin_kuralini_duzenleyemez`** — Bütçeye üye ama kuralı
+    o eklememiş: 403 alıyor. Yine de listede görebiliyor — görmek ayrı,
+    değiştirmek ayrı.

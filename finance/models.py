@@ -1,6 +1,8 @@
+import calendar
 import secrets
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 User = settings.AUTH_USER_MODEL
@@ -87,11 +89,80 @@ class Transaction(models.Model):
     description = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # --- Otomatik (tekrarlayan) islemler icin ---
+    # Bu islem bir kuraldan mi dogdu? Elle eklenenlerde bos kalir.
+    # Kural silinse bile gecmis islem silinmesin diye SET_NULL.
+    recurring = models.ForeignKey(
+        'RecurringTransaction', on_delete=models.SET_NULL,
+        related_name='transactions', null=True, blank=True,
+    )
+    # Hangi AY icin uretildi? Her zaman ayin 1'i (orn. 2026-12-01).
+    recurring_period = models.DateField(null=True, blank=True)
+
     class Meta:
         ordering = ['-date', '-created_at']
+        constraints = [
+            # Ayni kural ayni ay icin IKINCI bir islem olusturamaz.
+            # Elle eklenen islemlerde iki alan da NULL; veritabani NULL'lari
+            # birbirine esit saymadigi icin onlari kisitlamaz.
+            models.UniqueConstraint(
+                fields=['recurring', 'recurring_period'],
+                name='unique_recurring_transaction_per_period',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.amount}, {self.date}, {self.category}'
 
     def can_edit(self, user):
         return self.created_by_id == user.id or self.budget.owner_id == user.id
+
+
+class RecurringTransaction(models.Model):
+    """Tekrarlayan islem kurali: "her ayin 5'inde maas" gibi.
+
+    Kendisi bir islem DEGIL, islem uretme tarifi. Gercek islemleri
+    `process_recurring` komutu bu tarife bakarak olusturur.
+    """
+
+    budget = models.ForeignKey(Budget, on_delete=models.CASCADE, related_name='recurrings')
+    category = models.ForeignKey(Category, on_delete=models.RESTRICT, related_name='recurrings')
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL,
+                                   related_name='created_recurrings', null=True)
+
+    kind = models.CharField(max_length=10, choices=MoneyKind.choices, default=MoneyKind.EXPENSE)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    description = models.CharField(max_length=200, blank=True)
+
+    # Ayin kacinda islesin? 31 secilip ay 30 cekerse ayin son gunune kayar.
+    day_of_month = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(31)],
+        verbose_name='Ayın günü',
+    )
+    # Pasif kural isletilmez; silmeden duraklatmak icin.
+    is_active = models.BooleanField(default=True, verbose_name='Aktif')
+    # Bu tarihten once islem uretilmez.
+    start_date = models.DateField(verbose_name='Başlangıç tarihi')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['day_of_month', 'id']
+        verbose_name = 'otomatik işlem'
+        verbose_name_plural = 'otomatik işlemler'
+
+    def __str__(self):
+        return f'Her ayın {self.day_of_month}. günü, {self.amount}, {self.category}'
+
+    def can_edit(self, user):
+        # Transaction.can_edit ile ayni kural: ekleyen kisi ya da butce sahibi.
+        return self.created_by_id == user.id or self.budget.owner_id == user.id
+
+    def date_for_period(self, period):
+        """Verilen ay icin islem tarihini doner. `period` ayin 1'i olmali.
+
+        Ayin 31'i secilmis ama ay 30 (ya da Subat'ta 28/29) cekiyorsa
+        o ayin SON gunune cekilir.
+        """
+        son_gun = calendar.monthrange(period.year, period.month)[1]
+        return period.replace(day=min(self.day_of_month, son_gun))
