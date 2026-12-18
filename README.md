@@ -133,12 +133,32 @@ Kendisi bir işlem değil, işlem üretme tarifi.
 | `day_of_month`  | PositiveSmallInteger (1-31) | Ayın kaçında işlensin                       |
 | `is_active`     | BooleanField                | Silmeden duraklatmak için                   |
 | `start_date`    | DateField                   | Bu tarihten önce işlem üretilmez            |
+| `resumed_on`    | DateField, boş olabilir     | Kural yeniden başlatıldığı gün              |
 | `description`   | CharField(200), blank       | İsteğe bağlı                                |
 
 `can_edit(user)` kuralı `Transaction` ile birebir aynı: ekleyen kişi veya bütçe sahibi.
 
 `date_for_period(period)` — ayın 31'i seçilmişse ve ay 30 (ya da Şubat'ta 28/29)
 çekiyorsa işlem **ayın son gününde** oluşur.
+
+`effective_start()` — işlemlerin başlaması gereken gerçek tarih:
+`start_date` ile `resumed_on`'dan hangisi daha geçse o.
+
+### RecurringRun
+
+"Bu kural bu ay için işlendi" damgası. İşlemden **ayrı** bir tablo.
+
+| Alan          | Tip                                    | Not                              |
+|---------------|----------------------------------------|----------------------------------|
+| `recurring`   | FK → RecurringTransaction, **CASCADE** | Kural silinince damgalar da gider |
+| `period`      | DateField                              | Hangi ay (hep ayın 1'i)           |
+| `transaction` | FK → Transaction, **SET_NULL**, boş olabilir | Oluşan işlem; silinirse boşalır |
+
+`UniqueConstraint(['recurring', 'period'])` — aynı ay iki kez işlenemez.
+
+**Neden işlemin kendisine bakmıyoruz?** Çünkü kullanıcı otomatik oluşan işlemi
+silebilir. İşleme bakan bir komut, ertesi gün "bu ay işlem yok" deyip onu
+tekrar oluştururdu. Damga ayrı durduğu için silinen işlem geri gelmiyor.
 
 ### Ortak seçenek sınıfı
 
@@ -234,9 +254,31 @@ python manage.py process_recurring
 ```
 
 Komut, başlangıç tarihinden bugüne kadar **zamanı gelmiş ama henüz
-oluşturulmamış** işlemleri oluşturur. Kaç kez çalıştırılırsa çalıştırılsın
-aynı işlemi ikinci kez oluşturmaz (veritabanındaki `UniqueConstraint` bunu
-garanti eder), bu yüzden gönül rahatlığıyla her gün çalıştırılabilir.
+işlenmemiş** ayları işler. Her ay için `RecurringRun` tablosuna bir damga
+atar; o damga varsa ay atlanır. Bu yüzden komut kaç kez çalıştırılırsa
+çalıştırılsın aynı işlemi ikinci kez oluşturmaz ve gönül rahatlığıyla her
+gün çalıştırılabilir.
+
+### Üç davranış kuralı
+
+**1. Silinen işlem geri gelmez.** Otomatik oluşan bir işlemi silersen komut
+onu tekrar oluşturmaz. "İşlendi" bilgisi işlemin kendisinde değil, ayrı bir
+damga tablosunda (`RecurringRun`) durur; işlem silinse bile damga kalır.
+
+**2. Duraklatılan aylar geriye dönük işlenmez.** Bir kuralı durdurup aylar
+sonra tekrar başlatırsan, aradaki aylar oluşmaz. Yeniden başlattığın gün
+`resumed_on` alanına yazılır ve o tarihten önceki günler atlanır.
+
+> Örnek: Maaş kuralı (ayın 5'i) Şubat'ta durduruldu, 3 Mayıs'ta tekrar
+> başlatıldı. Şubat, Mart ve Nisan maaşları **oluşmaz**; Mayıs'tan devam eder.
+
+**3. Başlatılan ayın günü geçtiyse o ay atlanır.** Ayın 5'inde işleyen bir
+kuralı ayın 10'unda başlatırsan, o ay oluşmaz; bir sonraki aydan devam eder.
+Geçmişe dönük sürpriz bir işlem çıkmaz.
+
+> **Not:** Bu değişiklikten önce oluşmuş otomatik işlemler için damgalar bir
+> *data migration* (`0006_backfill_recurring_runs`) ile geriye dönük
+> oluşturuldu. Yani eski veriler de korunur, tekrar oluşmaz.
 
 ### PythonAnywhere'de günde bir kez çalıştırmak
 
@@ -284,7 +326,7 @@ görebilirsin.
 python manage.py test
 ```
 
-`finance/tests.py` içinde 16 test var.
+`finance/tests.py` içinde 23 test var.
 
 ### Temel testler
 
@@ -347,3 +389,29 @@ python manage.py test
 16. **`test_uye_baskasinin_kuralini_duzenleyemez`** — Bütçeye üye ama kuralı
     o eklememiş: 403 alıyor. Yine de listede görebiliyor — görmek ayrı,
     değiştirmek ayrı.
+
+### Duraklatma ve silme davranışı
+
+17. **`test_duraklatilan_aylar_geriye_donuk_olusmaz`** — Ocak işlendi, Şubat'ta
+    durduruldu, 3 Mayıs'ta başlatıldı. Şubat/Mart/Nisan oluşmuyor, sadece
+    Mayıs ekleniyor.
+
+18. **`test_baslatilan_ayin_gunu_gectiyse_o_ay_atlanir`** — Ayın 5'inde işleyen
+    kural ayın 10'unda başlatılınca o ay oluşmuyor, sonraki aydan devam ediyor.
+
+19. **`test_silinen_islem_geri_gelmez`** — Otomatik oluşan işlem silindikten
+    sonra komut iki kez daha çalıştırılıyor; işlem geri gelmiyor ama damga
+    (`RecurringRun`) yerinde duruyor.
+
+20. **`test_yeniden_baslatinca_resumed_on_bugun_olur`** — Durdur/başlat düğmesi
+    `resumed_on` alanını bugüne çekiyor.
+
+21. **`test_durdurunca_resumed_on_degismez`** — Durdurma işlemi `resumed_on`'a
+    dokunmuyor; o alan sadece yeniden başlatmada yazılıyor.
+
+22. **`test_formdan_tekrar_aktif_yapinca_resumed_on_yazilir`** — Durdur/başlat
+    düğmesi değil, düzenleme sayfasındaki "Aktif" kutucuğu üzerinden tekrar
+    aktif yapınca da `resumed_on` yazılıyor ve aradaki aylar oluşmuyor.
+
+23. **`test_formda_is_active_degismezse_resumed_on_yazilmaz`** — Sadece tutarı
+    değiştirmek `resumed_on`'a dokunmuyor.

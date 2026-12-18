@@ -9,7 +9,7 @@ from datetime import timedelta
 from django.db import transaction as db_transaction
 from django.utils import timezone
 
-from .models import RecurringTransaction, Transaction
+from .models import RecurringRun, RecurringTransaction, Transaction
 
 
 def sonraki_ay(period):
@@ -22,11 +22,15 @@ def sonraki_ay(period):
 
 
 def process_recurring(today=None):
-    """Zamani gelmis ama henuz olusturulmamis islemleri olusturur.
+    """Zamani gelmis ama henuz islenmemis aylar icin islem olusturur.
 
-    Kac kez calistirilirsa calistirilsin ayni islemi tekrar olusturmaz:
-    her islem (kural + ay) ciftiyle isaretleniyor ve veritabaninda bu cift
-    benzersiz (unique_recurring_transaction_per_period).
+    Iki seyi garanti eder:
+
+    1. Ayni ay iki kez islenmez. "Islendi" bilgisi islemin kendisinde
+       degil, ayri bir damga tablosunda (RecurringRun) durur. Bu yuzden
+       kullanici olusan islemi silse bile o ay tekrar islenmez.
+    2. Duraklatilmis aylar geriye donuk islenmez. Kural tekrar
+       baslatildiginda `resumed_on` yazilir; o tarihten onceki gunler atlanir.
 
     Olusturulan islemlerin listesini doner.
     """
@@ -39,31 +43,50 @@ def process_recurring(today=None):
                 .select_related('budget', 'category'))
 
     for kural in kurallar:
-        period = kural.start_date.replace(day=1)   # ilk ayin 1'i
-        son_period = today.replace(day=1)          # icinde bulundugumuz ayin 1'i
+        baslangic = kural.effective_start()   # start_date ya da resumed_on
+        period = baslangic.replace(day=1)     # ilk islenecek ayin 1'i
+        son_period = today.replace(day=1)     # icinde bulundugumuz ayin 1'i
 
         while period <= son_period:
             tarih = kural.date_for_period(period)
 
             # Baslangictan onceki ve henuz gelmemis gunleri atla.
-            if kural.start_date <= tarih <= today:
-                with db_transaction.atomic():
-                    islem, yeni_mi = Transaction.objects.get_or_create(
-                        recurring=kural,
-                        recurring_period=period,
-                        defaults={
-                            'budget': kural.budget,
-                            'category': kural.category,
-                            'created_by': kural.created_by,
-                            'kind': kural.kind,
-                            'amount': kural.amount,
-                            'date': tarih,
-                            'description': kural.description,
-                        },
-                    )
-                if yeni_mi:
+            # Tekrar baslatilan ayin gunu gectiyse bu kosul onu da eler.
+            if baslangic <= tarih <= today:
+                islem = _ayi_isle(kural, period, tarih)
+                if islem is not None:
                     olusanlar.append(islem)
 
             period = sonraki_ay(period)
 
     return olusanlar
+
+
+def _ayi_isle(kural, period, tarih):
+    """Tek bir ayi isler. Zaten islenmisse None doner.
+
+    Damgayi once olusturuyoruz: veritabanindaki benzersiz kisit sayesinde
+    ikinci bir deneme buraya giremez.
+    """
+    with db_transaction.atomic():
+        damga, yeni_mi = RecurringRun.objects.get_or_create(
+            recurring=kural, period=period,
+        )
+        if not yeni_mi:
+            return None   # bu ay daha once islenmis
+
+        islem = Transaction.objects.create(
+            budget=kural.budget,
+            category=kural.category,
+            created_by=kural.created_by,
+            kind=kural.kind,
+            amount=kural.amount,
+            date=tarih,
+            description=kural.description,
+            recurring=kural,
+            recurring_period=period,
+        )
+        damga.transaction = islem
+        damga.save(update_fields=['transaction'])
+
+    return islem

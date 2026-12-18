@@ -142,6 +142,10 @@ class RecurringTransaction(models.Model):
     )
     # Pasif kural isletilmez; silmeden duraklatmak icin.
     is_active = models.BooleanField(default=True, verbose_name='Aktif')
+    # Kural duraklatilip TEKRAR baslatildiginda bugunun tarihi yazilir.
+    # Boylece duraklatilan aylar geriye donuk islenmez.
+    resumed_on = models.DateField(null=True, blank=True,
+                                  verbose_name='Yeniden başlatıldığı tarih')
     # Bu tarihten once islem uretilmez.
     start_date = models.DateField(verbose_name='Başlangıç tarihi')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -158,6 +162,16 @@ class RecurringTransaction(models.Model):
         # Transaction.can_edit ile ayni kural: ekleyen kisi ya da butce sahibi.
         return self.created_by_id == user.id or self.budget.owner_id == user.id
 
+    def effective_start(self):
+        """Islemlerin baslamasi gereken gercek tarih.
+
+        Kural hic duraklatilmadiysa start_date. Duraklatilip tekrar
+        baslatildiysa, ikisinden HANGISI DAHA GEC ise o.
+        """
+        if self.resumed_on and self.resumed_on > self.start_date:
+            return self.resumed_on
+        return self.start_date
+
     def date_for_period(self, period):
         """Verilen ay icin islem tarihini doner. `period` ayin 1'i olmali.
 
@@ -166,3 +180,31 @@ class RecurringTransaction(models.Model):
         """
         son_gun = calendar.monthrange(period.year, period.month)[1]
         return period.replace(day=min(self.day_of_month, son_gun))
+
+
+class RecurringRun(models.Model):
+    """Bir kuralin bir ay icin ISLENDIGINI soyleyen damga.
+
+    Neden islemin kendisine bakmiyoruz? Cunku kullanici otomatik olusan
+    islemi silebilir; islem yoksa komut ertesi gun onu tekrar olustururdu.
+    Damga ayri bir tabloda durdugu icin silinen islem geri gelmiyor.
+    """
+
+    recurring = models.ForeignKey(RecurringTransaction, on_delete=models.CASCADE,
+                                  related_name='runs')
+    # Hangi ay icin islendi? Her zaman ayin 1'i.
+    period = models.DateField()
+    # Olusturulan islem. Kullanici silerse NULL olur, damga kalir.
+    transaction = models.ForeignKey(Transaction, on_delete=models.SET_NULL,
+                                    related_name='runs', null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-period']
+        constraints = [
+            models.UniqueConstraint(fields=['recurring', 'period'],
+                                    name='unique_recurring_run_per_period'),
+        ]
+
+    def __str__(self):
+        return f'{self.recurring_id}, {self.period}'
