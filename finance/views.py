@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect
 from django.db.transaction import atomic
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import ListView, CreateView
+from django.views.generic import ListView, CreateView, UpdateView
 from django.urls import reverse
 
 from .forms import TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm
@@ -142,18 +142,29 @@ def budget_detail(request, budget_id):
                   )
 
 
-@login_required
-def transaction_edit(request, transaction_id):
-    transaction = get_editable_transaction(request.user, transaction_id)
-    if request.method == 'POST':
-        form = TransactionForm(request.POST, budget=transaction.budget, instance=transaction)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'İşlem güncellendi.')
-            return redirect('budget_detail', transaction.budget_id)
-    else:
-        form = TransactionForm(budget=transaction.budget, instance=transaction)
-    return render(request, 'finance/transaction_form.html', {'form': form, 'budget': transaction.budget})
+class TransactionUpdateView(LoginRequiredMixin, UpdateView):
+    form_class = TransactionForm
+    template_name = 'finance/transaction_form.html'
+
+    def get_object(self, queryset=None):
+        return get_editable_transaction(self.request.user, self.kwargs['transaction_id'])
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['budget'] = self.object.budget
+        return kwargs
+
+    def form_valid(self, form):
+        messages.success(self.request, 'İşlem güncellendi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('budget_detail', args=[self.object.budget_id])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['budget'] = self.object.budget
+        return context
 
 
 @login_required
