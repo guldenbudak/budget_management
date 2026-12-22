@@ -192,18 +192,35 @@ Birikim hedefi: "İtalya tatili, ayda 4.000 TL". `MonthlySchedule`'dan miras al�
 | `budget`         | FK → Budget, **CASCADE** | Bütçe silinirse hedefler de gider      |
 | `created_by`     | FK → User, **SET_NULL**  | Aktarımlar bu kişinin adına yazılır    |
 | `title`          | CharField(100)           | "İtalya tatili"                        |
-| `monthly_amount` | DecimalField(12, 2)      | Her ay aktarılacak tutar               |
-| `target_amount`  | DecimalField, boş olabilir | Yazılırsa ilerleme çubuğu çıkar      |
+| `monthly_amount` | DecimalField, boş olabilir | Sabit aylık tutar; tarihli hedefte boş bırakılabilir |
+| `target_amount`  | DecimalField, boş olabilir | "Toplamda şu kadar biriktireyim"     |
+| `target_date`    | DateField, boş olabilir  | "Şu tarihe kadar"                      |
+| `completed_at`   | DateField, boş olabilir  | Hedefe ulaşılan gün; dolu ise aktarım durur |
 
-`total_saved()` — bugüne kadar biriken toplam.
-`progress_percent()` — yüzde kaçı tamamlandı (hedef tutar yoksa `None`,
-hedef aşılırsa 100'de durur).
-`can_edit(user)` — `Transaction` ile aynı kural.
+Başlıca metotlar:
+
+| Metot | Ne yapar |
+|---|---|
+| `total_saved()` | Bugüne kadar biriken toplam |
+| `remaining_amount()` | Hedefe ne kadar kaldı |
+| `progress_percent()` | Yüzde kaç tamamlandı (hedef tutar yoksa `None`, aşılırsa 100'de durur) |
+| `transfer_dates()` | Başlangıçtan hedef tarihe kadar planlanan bütün aktarım günleri |
+| `transfers_left(gün)` | O günden sonra kaç aktarım kaldı |
+| `required_monthly(gün)` | Hedefe yetişmek için ayda ne ayırmalı (yukarı yuvarlanır) |
+| `amount_for(tarih)` | O gün aktarılacak gerçek tutar; hedefi aşmaz |
+| `expected_by(gün)` / `behind_by(gün)` | Plana göre nerede olmalıydı / ne kadar geride |
+| `estimated_finish(gün)` | Sabit tutarlı hedefte tahmini bitiş günü |
+| `is_completed()` / `is_expired(gün)` | Tamamlandı mı / süre doldu mu |
+| `can_edit(user)` | `Transaction` ile aynı kural |
 
 ### SavingsDeposit
 
 Birikime konan para. `is_automatic` alanı, her ay kendiliğinden mi eklendiğini
 yoksa kullanıcının elle mi koyduğunu söyler.
+
+**Para çekme de burada durur**, tutarı eksi olarak: `-1200`. `transaction`
+alanı o çekimin bütçeye yazdığı gider işlemini gösterir. Böylece toplamı
+hesaplamak hâlâ tek bir `Sum('amount')`.
 
 ### SavingsRun
 
@@ -385,12 +402,67 @@ PythonAnywhere'de kurulumu:
 bütçeden birikime aktarılır. Bütçe detayındaki **Birikim** düğmesinden
 ulaşılır (`/budgets/<id>/savings/`).
 
-### Neler yapılabilir
+### Hedefi iki yoldan kurabilirsin
 
-- Hedef ekleme, düzenleme, **durdurma/başlatma** (silmeden), silme
-- İstediğin zaman **elle ek para** koyma
-- Hedef tutar yazdıysan **ilerleme çubuğu** (%)
-- Her hedefin altında hareket listesi: hangisi otomatik, hangisi elle eklendi
+**1. "Şu tarihe kadar şu kadar"** → hedef tutar + hedef tarih yaz, aylık tutarı
+boş bırak. Sistem her ay şunu hesaplar:
+
+```
+(hedef tutar − şimdiye kadar biriken) ÷ (hedef tarihe kadar kalan aktarım sayısı)
+```
+
+Kuruşlar **yukarı** yuvarlanır (tam TL), yoksa son ay eksik kalırdı. Bu hesap
+her aktarımda yeniden yapıldığı için **arada elle para koyarsan sonraki aylık
+tutar kendiliğinden düşer**.
+
+> Örnek: 3 ayda 10.000 ₺ → ayda 3.334 ₺. Ocak'ta 3.334 aktarıldı, sonra elden
+> 2.000 ₺ konuldu → Şubat'ta aktarılacak tutar 3.333 değil **2.333 ₺** olur.
+
+**2. "Her ay şu kadar"** → aylık tutar yaz. Her ay sabit o kadar ayrılır.
+Hedef tutar da yazdıysan "bu hızla şu ayda ulaşırsın" tahmini gösterilir.
+
+Form doğrulaması: ikisinden **biri** zorunlu; hedef tarih yazdıysan hedef tutar
+da zorunlu; hedef tarih geçmişte olamaz.
+
+### Hedefe ulaşınca
+
+- Son aktarım **sadece kalan tutar** kadar olur (hedef aşılmaz).
+  Örnek: 10.000 ₺ hedefe ayda 4.000 ₺ → 4.000 / 4.000 / **2.000**.
+- Hedef **tamamlandı** olarak işaretlenir (`completed_at`), otomatik aktarım durur.
+- Tamamlanan hedefler listede ayrı bir başlık altında görünür.
+
+### Süre dolarsa
+
+Hedef tarih geçtiyse ve hedefe ulaşılamadıysa aktarım durur ve
+**"Süre doldu, X TL eksik"** uyarısı çıkar. Hedef tarihi düzenleme sayfasından
+uzatabilirsin.
+
+### Birikimden para çekme
+
+Tatile gidince parayı geri alırsın. "Para çek" dediğinde **tek bir işlemde**
+iki kayıt birden oluşur (`atomic` — ya ikisi de olur ya hiçbiri):
+
+1. Birikimde eksi bir hareket (biriken tutar düşer)
+2. Bütçede bir **gider** işlemi (kategorisini sen seçersin, açıklaması
+   otomatik: "İtalya tatili birikiminden")
+
+Biriken tutardan fazlası çekilemez. Aylık özetteki **Kalan** rakamı değişmez:
+gider artar ama birikim aynı kadar azalır — para zaten ayrılmıştı.
+
+### Birikim sayfasında ne görünür
+
+- Biriken / hedef tutar ve **ilerleme çubuğu** (%)
+- Tarihli hedeflerde: **"ayda X TL"**, kalan aktarım sayısı ve
+  **plan durumu** — "Plandasın" ya da "X TL gerideysin"
+- Sabit tutarlı hedeflerde: **tahmini bitiş ayı**
+- Her hedefin altında hareket dökümü: otomatik / elle eklendi / çekildi
+- Hedef ekleme, düzenleme, **durdurma/başlatma** (silmeden), silme, elle para ekleme
+
+### "Ayın kaçında" varsayılanı
+
+Yeni birikim hedefi ve yeni otomatik işlem formu açılınca "ayın kaçında"
+kutusu **bugünün günüyle** dolu gelir (başlangıç tarihi de bugün).
+İstersen değiştirirsin. Düzenleme sayfalarında kaydın kendi değeri kalır.
 
 ### Aylık özete etkisi
 
@@ -420,7 +492,8 @@ Mantık otomatik işlemlerle **birebir aynı** ve kod da ortak
 
 ### Yetki
 
-Listeyi bütçenin bütün üyeleri görür ve hepsi elle para ekleyebilir.
+Listeyi bütçenin bütün üyeleri görür; hepsi elle para ekleyebilir ve
+çekebilir (zaten hepsi bütçeye gider girebiliyor).
 Hedefi düzenleme/durdurma/silme hakkı `Transaction.can_edit` ile aynı:
 **ekleyen kişi ya da bütçe sahibi**. Kontrolü `utils.get_editable_goal`
 yapıyor — üyesi olmadığın bütçenin hedefi için **404**, üyesin ama yetkin
@@ -450,7 +523,7 @@ yoksa **403**.
 python manage.py test
 ```
 
-`finance/tests.py` içinde 42 test var.
+`finance/tests.py` içinde 59 test var.
 
 ### Temel testler
 
@@ -595,3 +668,54 @@ python manage.py test
 
 42. **`test_sayfa_birkac_kez_acilinca_tekrar_aktarilmaz`** — Üç farklı sayfa
     açılıyor; tek aktarım, tek damga.
+
+### Tarihli hedefler
+
+43. **`test_aylik_tutar_hesaplanir_ve_yukari_yuvarlanir`** — 10.000 ₺ / 3 ay =
+    3333,33 → **3334 ₺** aktarılıyor.
+
+44. **`test_elle_ekleme_sonraki_aylik_tutari_dusurur`** — Elden 2.000 ₺
+    konunca Şubat aktarımı 3.333 değil **2.333 ₺** oluyor.
+
+45. **`test_son_aktarim_sadece_kalan_kadar_ve_hedef_tamamlanir`** — Ayda 4.000 ₺
+    ile 10.000 ₺ hedefi: `[4000, 4000, 2000]`, `completed_at` doluyor ve
+    sonraki aylarda aktarım olmuyor.
+
+46. **`test_hedef_tarih_gecince_aktarim_durur`** — Yetersiz sabit tutarla süre
+    doluyor; sadece hedef tarihe kadarki aktarımlar var, `is_expired()` True.
+
+47. **`test_plan_durumu`** — Aktarım yapılan ayda plandasın; bir sonraki ayın
+    aktarımı yapılmayınca geride kalıyorsun.
+
+48. **`test_sabit_tutarli_hedefte_tahmini_bitis`** — Ayda 4.000 ₺ ile 10.000 ₺
+    hedefine Mart'ta ulaşılıyor.
+
+### Para çekme
+
+49. **`test_cekilen_para_birikimden_duser_ve_gider_olur`** — 5.000 ₺'den 1.200 ₺
+    çekilince biriken 3.800 ₺ oluyor; bütçede 1.200 ₺ gider oluşuyor,
+    açıklaması otomatik, çekim kaydı o gidere bağlı.
+
+50. **`test_birikenden_fazlasi_cekilemez`** — `ValueError` atılıyor ve
+    **hiçbir kayıt oluşmuyor** (atomic).
+
+51. **`test_formdan_fazla_cekme_hata_verir`** — Formdan denenince 200 dönüyor,
+    alan hatası çıkıyor, işlem oluşmuyor.
+
+52. **`test_cekme_butce_toplamlarina_yansir`** — Gider artıyor, birikim
+    azalıyor; "Kalan" ikisinin birbirini götürmesiyle değişmiyor.
+
+### Form varsayılanları
+
+53. **`test_yeni_birikim_hedefinde_bugunun_gunu`**
+54. **`test_yeni_otomatik_islemde_bugunun_gunu`**
+55. **`test_duzenlemede_kaydin_kendi_gunu_kalir`** — Düzenlemede 17 ve 23
+    kalıyor, bugüne kaymıyor.
+
+### Hedef formu doğrulaması
+
+56. **`test_ikisinden_biri_zorunlu`**
+57. **`test_hedef_tarih_varsa_hedef_tutar_zorunlu`**
+58. **`test_hedef_tarih_gecmiste_olamaz`**
+59. **`test_sadece_aylik_tutar_yeterli`** — Sabit tutarlı hedef tek başına
+    geçerli.

@@ -1,0 +1,170 @@
+{% comment %}
+    Tek bir birikim hedefinin kartı. Hem aktif hem tamamlanmış hedefler
+    için kullanılıyor, o yüzden ayrı dosyaya aldık.
+{% endcomment %}
+<div class="kart" style="padding:20px 22px;margin-bottom:14px;
+                         display:flex;flex-direction:column;gap:14px;
+                         {% if not goal.is_active and not goal.is_completed %}opacity:.6{% endif %}">
+
+    <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:0">
+            <div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">
+                {{ goal.title }}
+                {% if goal.is_completed %}
+                    <span style="font-size:12px;font-weight:500;color:var(--yesil)">
+                        <i class="bi bi-check-circle"></i> tamamlandı
+                    </span>
+                {% elif not goal.is_active %}
+                    <span style="font-size:12px;font-weight:400;color:var(--metin-soluk)">
+                        (durduruldu)
+                    </span>
+                {% endif %}
+            </div>
+            <div style="font-size:13px;color:var(--metin-soluk)">
+                {% if goal.monthly_amount %}
+                    Her ayın {{ goal.day_of_month }}. günü {{ goal.monthly_amount|floatformat:0 }} ₺
+                {% else %}
+                    Her ayın {{ goal.day_of_month }}. günü · tutar hedefe göre hesaplanıyor
+                {% endif %}
+                {% if goal.target_date %}
+                    · hedef tarih {{ goal.target_date|date:'j F Y' }}
+                {% endif %}
+            </div>
+        </div>
+
+        <div style="text-align:right">
+            <div style="font-size:20px;font-weight:600;letter-spacing:-0.02em">
+                {{ goal.total_saved|floatformat:0 }} ₺
+            </div>
+            {% if goal.target_amount %}
+                <div style="font-size:12px;color:var(--metin-soluk)">
+                    / {{ goal.target_amount|floatformat:0 }} ₺ hedef
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if goal.target_amount %}
+        <div style="display:flex;flex-direction:column;gap:6px">
+            <div style="height:8px;border-radius:999px;background:var(--ayirac);overflow:hidden">
+                <div style="height:100%;border-radius:999px;
+                            background:{% if goal.is_completed %}var(--yesil){% else %}var(--lime){% endif %};
+                            width:{{ goal.progress_percent }}%"></div>
+            </div>
+            <div style="font-size:12px;color:var(--metin-soluk)">
+                %{{ goal.progress_percent }} tamamlandı
+                {% if not goal.is_completed %}
+                    · {{ goal.remaining_amount|floatformat:0 }} ₺ kaldı
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+
+    {# ---- Durum satiri ---- #}
+    {% if goal.is_expired %}
+        <div style="font-size:13px;line-height:1.55;color:var(--kirmizi);
+                    background:var(--kirmizi-acik);padding:12px 14px;border-radius:10px;
+                    display:flex;gap:8px;align-items:flex-start">
+            <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
+            <div>
+                <strong>Süre doldu</strong>, {{ goal.remaining_amount|floatformat:0 }} ₺ eksik kaldı.
+                Aktarım durdu.
+                <a href="{% url 'savings_edit' goal.id %}">Hedef tarihi uzat</a>
+            </div>
+        </div>
+    {% elif goal.is_completed %}
+        <div style="font-size:13px;color:var(--metin-soluk)">
+            {{ goal.completed_at|date:'j F Y' }} tarihinde hedefe ulaştın.
+        </div>
+    {% elif goal.target_date %}
+        <div style="display:flex;flex-wrap:wrap;gap:18px;font-size:13px">
+            <div>
+                <div style="color:var(--metin-soluk);font-size:12px">Hedefe ulaşmak için</div>
+                <div style="font-weight:600">ayda {{ goal.required_monthly|floatformat:0 }} ₺</div>
+            </div>
+            <div>
+                <div style="color:var(--metin-soluk);font-size:12px">Kalan aktarım</div>
+                <div style="font-weight:600">{{ goal.transfers_left }} ay</div>
+            </div>
+            <div>
+                <div style="color:var(--metin-soluk);font-size:12px">Plan durumu</div>
+                {% if goal.behind_by > 0 %}
+                    <div style="font-weight:600;color:var(--kirmizi)">
+                        {{ goal.behind_by|floatformat:0 }} ₺ gerideysin
+                    </div>
+                {% else %}
+                    <div style="font-weight:600;color:var(--yesil)">Plandasın</div>
+                {% endif %}
+            </div>
+        </div>
+    {% elif goal.estimated_finish %}
+        <div style="font-size:13px;color:var(--metin-soluk)">
+            Bu hızla <strong>{{ goal.estimated_finish|date:'F Y' }}</strong> ayında ulaşırsın.
+        </div>
+    {% endif %}
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+                padding-top:12px;border-top:1px solid var(--ayirac)">
+        <a href="{% url 'savings_deposit' goal.id %}" class="dugme"
+           style="height:32px;padding:0 12px;font-size:13px">
+            <i class="bi bi-plus-circle"></i>Para ekle
+        </a>
+        {% if goal.total_saved > 0 %}
+            <a href="{% url 'savings_withdraw' goal.id %}" class="dugme"
+               style="height:32px;padding:0 12px;font-size:13px">
+                <i class="bi bi-arrow-up-right"></i>Para çek
+            </a>
+        {% endif %}
+        <div style="flex:1"></div>
+
+        {% if goal.editable %}
+            {% if not goal.is_completed %}
+                {# Durum degistirdigi icin POST; GET ile calismaz. #}
+                <form method="post" action="{% url 'savings_toggle' goal.id %}" style="display:inline">
+                    {% csrf_token %}
+                    <button type="submit" class="dugme" style="height:32px;padding:0 12px;font-size:13px">
+                        {% if goal.is_active %}
+                            <i class="bi bi-pause"></i>Durdur
+                        {% else %}
+                            <i class="bi bi-play"></i>Başlat
+                        {% endif %}
+                    </button>
+                </form>
+            {% endif %}
+            <a href="{% url 'savings_edit' goal.id %}" class="dugme"
+               style="height:32px;padding:0 12px;font-size:13px">
+                <i class="bi bi-pencil"></i>Düzenle
+            </a>
+            <a href="{% url 'savings_delete' goal.id %}" class="dugme"
+               style="height:32px;padding:0 12px;font-size:13px;color:var(--kirmizi)">
+                <i class="bi bi-trash3"></i>Sil
+            </a>
+        {% endif %}
+    </div>
+
+    {% if goal.deposits.all %}
+        <details>
+            <summary style="font-size:13px;color:var(--metin-soluk);cursor:pointer">
+                Hareketler ({{ goal.deposits.all|length }})
+            </summary>
+            <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px">
+                {% for hareket in goal.deposits.all %}
+                    <div style="display:flex;gap:10px;font-size:13px;align-items:center">
+                        <span style="color:var(--metin-soluk);width:92px;flex:none">
+                            {{ hareket.date|date:'j F Y' }}
+                        </span>
+                        <span style="flex:1;color:var(--metin-soluk)">
+                            {% if hareket.is_withdrawal %}
+                                çekildi{% if hareket.transaction %} · {{ hareket.transaction.category.name }}{% endif %}
+                            {% elif hareket.is_automatic %}otomatik{% else %}elle eklendi{% endif %}
+                        </span>
+                        <span style="font-weight:600;
+                                     {% if hareket.is_withdrawal %}color:var(--kirmizi){% endif %}">
+                            {% if hareket.is_withdrawal %}{{ hareket.amount|floatformat:0 }}{% else %}+{{ hareket.amount|floatformat:0 }}{% endif %} ₺
+                        </span>
+                    </div>
+                {% endfor %}
+            </div>
+        </details>
+    {% endif %}
+</div>

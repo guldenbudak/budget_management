@@ -27,6 +27,19 @@
             “Durdur” diyebilirsin.
         </div>
 
+        {% if goal.total_saved %}
+            <div style="font-size:13px;line-height:1.6;color:var(--kirmizi);
+                        background:var(--kirmizi-acik);padding:12px 14px;border-radius:10px;
+                        display:flex;gap:8px;align-items:flex-start">
+                <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
+                <div>
+                    Bu hedefte <strong>{{ goal.total_saved|floatformat:0 }} ₺</strong> var.
+                    Silersen bu para bütçene geri döner ve geçmiş ayların
+                    <strong>“Kalan”</strong> rakamları değişir.
+                </div>
+            </div>
+        {% endif %}
+
         <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;
                     border-radius:12px;background:var(--zemin)">
             <div style="width:44px;height:44px;border-radius:11px;background:var(--kart);

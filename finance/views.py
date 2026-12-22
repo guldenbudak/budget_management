@@ -7,16 +7,18 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect, get_object_or_404
 from django.db.transaction import atomic
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import ListView, CreateView, UpdateView, DeleteView, View
+from django.views.generic import (ListView, CreateView, UpdateView,
+                                  DeleteView, View, FormView)
 from django.urls import reverse
 
 from .forms import (TransactionForm, BudgetForm, JoinBudgetForm, CategoryForm,
-                    RecurringTransactionForm, SavingsGoalForm, SavingsDepositForm)
+                    RecurringTransactionForm, SavingsGoalForm, SavingsDepositForm,
+                    SavingsWithdrawForm)
 from .models import Membership, Budget, MoneyKind, SavingsDeposit, SavingsGoal
 from .utils import (get_user_budget, get_editable_transaction,
                     get_editable_recurring, get_editable_goal)
 from .recurring import process_recurring
-from .savings import process_savings
+from .savings import process_savings, withdraw
 from django.db.models import Sum, Q
 from django.utils import timezone
 
@@ -253,8 +255,11 @@ class RecurringCreateView(LoginRequiredMixin, CreateView):
         return self.budget
 
     def get_initial(self):
+        # Yeni kuralda "ayin kacinda" kutusu bugunun gunuyle dolu gelsin.
+        bugun = timezone.localdate()
         initial = super().get_initial()
-        initial['start_date'] = timezone.localdate()
+        initial['start_date'] = bugun
+        initial['day_of_month'] = bugun.day
         return initial
 
     def get_form_kwargs(self):
@@ -389,7 +394,11 @@ class SavingsGoalListView(BudgetScopedMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['total_saved'] = sum(g.total_saved() for g in context['goals'])
+        goals = context['goals']
+        context['total_saved'] = sum(g.total_saved() for g in goals)
+        # Tamamlananlar listede ayri bir baslik altinda gorunsun.
+        context['active_goals'] = [g for g in goals if not g.is_completed()]
+        context['completed_goals'] = [g for g in goals if g.is_completed()]
         return context
 
 
@@ -398,8 +407,10 @@ class SavingsGoalCreateView(BudgetScopedMixin, CreateView):
     template_name = 'finance/savings_form.html'
 
     def get_initial(self):
+        bugun = timezone.localdate()
         initial = super().get_initial()
-        initial['start_date'] = timezone.localdate()
+        initial['start_date'] = bugun
+        initial['day_of_month'] = bugun.day
         return initial
 
     def form_valid(self, form):
@@ -486,8 +497,9 @@ class SavingsDepositCreateView(LoginRequiredMixin, CreateView):
         return self.goal
 
     def get_initial(self):
+        bugun = timezone.localdate()
         initial = super().get_initial()
-        initial['date'] = timezone.localdate()
+        initial['date'] = bugun
         return initial
 
     def form_valid(self, form):
@@ -495,6 +507,57 @@ class SavingsDepositCreateView(LoginRequiredMixin, CreateView):
         form.instance.created_by = self.request.user
         form.instance.is_automatic = False
         messages.success(self.request, 'Birikime eklendi.')
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('savings_list', args=[self.get_goal().budget_id])
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['goal'] = self.get_goal()
+        context['budget'] = self.get_goal().budget
+        return context
+
+
+class SavingsWithdrawView(LoginRequiredMixin, FormView):
+    """Birikimden para cekme.
+
+    Tek bir modele denk gelmedigi icin FormView; kaydetme isini
+    savings.withdraw() yapiyor (atomic).
+    """
+
+    form_class = SavingsWithdrawForm
+    template_name = 'finance/savings_withdraw_form.html'
+
+    def get_goal(self):
+        if not hasattr(self, 'goal'):
+            self.goal = get_object_or_404(
+                SavingsGoal.objects.select_related('budget'),
+                pk=self.kwargs['goal_id'],
+                budget__members=self.request.user,
+            )
+        return self.goal
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['goal'] = self.get_goal()
+        return kwargs
+
+    def get_initial(self):
+        initial = super().get_initial()
+        initial['date'] = timezone.localdate()
+        return initial
+
+    def form_valid(self, form):
+        withdraw(
+            goal=self.get_goal(),
+            user=self.request.user,
+            amount=form.cleaned_data['amount'],
+            category=form.cleaned_data['category'],
+            date=form.cleaned_data['date'],
+            description=form.cleaned_data['description'] or None,
+        )
+        messages.success(self.request, 'Birikimden para çekildi.')
         return super().form_valid(form)
 
     def get_success_url(self):
