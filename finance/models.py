@@ -1,11 +1,14 @@
 import calendar
 import secrets
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Sum
+from django.utils import timezone
+
+from .schedule import sonraki_ay
 
 User = settings.AUTH_USER_MODEL
 
@@ -237,16 +240,25 @@ class SavingsGoal(MonthlySchedule):
                                    related_name='created_savings_goals', null=True)
 
     title = models.CharField(max_length=100, verbose_name='Hedef')
+    # Bos birakilabilir: hedef tutar + hedef tarih verildiyse her ay
+    # ayrilacak tutari sistem kendisi hesaplar.
     monthly_amount = models.DecimalField(max_digits=12, decimal_places=2,
+                                         null=True, blank=True,
                                          verbose_name='Aylık tutar')
     # Istege bagli: "toplam 48.000 TL biriktirmek istiyorum".
     target_amount = models.DecimalField(max_digits=12, decimal_places=2,
                                         null=True, blank=True,
                                         verbose_name='Hedef tutar')
+    # "Su tarihe kadar": verilirse aylik tutar buna gore hesaplanir.
+    target_date = models.DateField(null=True, blank=True,
+                                   verbose_name='Hedef tarih')
+    # Hedefe ulasildigi gun. Dolu ise otomatik aktarim durur.
+    completed_at = models.DateField(null=True, blank=True,
+                                    verbose_name='Tamamlandığı tarih')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['-is_active', 'day_of_month', 'id']
+        ordering = ['completed_at', '-is_active', 'day_of_month', 'id']
         verbose_name = 'birikim hedefi'
         verbose_name_plural = 'birikim hedefleri'
 
@@ -268,6 +280,125 @@ class SavingsGoal(MonthlySchedule):
         yuzde = self.total_saved() / self.target_amount * 100
         return min(100, int(yuzde))
 
+    # ---- Hedefe kalan ----
+
+    def remaining_amount(self):
+        """Hedefe ulasmak icin daha ne kadar lazim? Hedef tutar yoksa None."""
+        if not self.target_amount:
+            return None
+        return max(Decimal('0'), self.target_amount - self.total_saved())
+
+    def is_completed(self):
+        return self.completed_at is not None
+
+    def is_expired(self, today=None):
+        """Hedef tarih gecti ama hedefe ulasilamadi mi?"""
+        if not self.target_date or self.is_completed():
+            return False
+        return self.target_date < (today or timezone.localdate())
+
+    # ---- Tarihli hedeflerin plani ----
+
+    def transfer_dates(self):
+        """Baslangictan hedef tarihe kadar planlanan butun aktarim gunleri."""
+        if not self.target_date:
+            return []
+
+        baslangic = self.effective_start()
+        tarihler = []
+        period = baslangic.replace(day=1)
+        son_period = self.target_date.replace(day=1)
+        while period <= son_period:
+            gun = self.date_for_period(period)
+            if baslangic <= gun <= self.target_date:
+                tarihler.append(gun)
+            period = sonraki_ay(period)
+        return tarihler
+
+    def transfers_left(self, from_date=None):
+        """Verilen gun dahil, hedef tarihe kadar kac aktarim kaldi?"""
+        from_date = from_date or timezone.localdate()
+        return len([g for g in self.transfer_dates() if g >= from_date])
+
+    def required_monthly(self, from_date=None):
+        """Hedefe yetismek icin bu aydan itibaren ayda ne ayirmali?
+
+        (kalan tutar) / (kalan aktarim sayisi), kuruslar YUKARI yuvarlanir.
+        Yukari yuvarliyoruz ki eksik kalmasin.
+        """
+        kalan = self.remaining_amount()
+        if kalan is None:
+            return None
+        if kalan <= 0:
+            return Decimal('0')
+
+        adet = self.transfers_left(from_date)
+        if adet <= 0:
+            return kalan           # sure bitti, kalanin hepsi
+        return (kalan / adet).to_integral_value(rounding=ROUND_CEILING)
+
+    def amount_for(self, tarih):
+        """O gun aktarilacak gercek tutar.
+
+        - Sabit tutarli hedefte monthly_amount.
+        - Tarihli hedefte o anki duruma gore hesaplanan tutar. Kullanici
+          arada elle para koyduysa kalan azaldigi icin bu tutar da duser.
+        - Her iki halde de hedefi asmaz: son aktarim sadece kalan kadar olur.
+        """
+        if self.monthly_amount:
+            tutar = self.monthly_amount
+        else:
+            tutar = self.required_monthly(tarih)
+
+        kalan = self.remaining_amount()
+        if kalan is not None:
+            tutar = min(tutar, kalan)
+        return tutar
+
+    # ---- Plana gore durum ----
+
+    def expected_by(self, today=None):
+        """Bugune kadar birikmis OLMASI gereken tutar (tarihli hedeflerde)."""
+        if not (self.target_amount and self.target_date):
+            return None
+        tarihler = self.transfer_dates()
+        if not tarihler:
+            return None
+        today = today or timezone.localdate()
+        gecmis = len([g for g in tarihler if g <= today])
+        return (self.target_amount * gecmis / len(tarihler)).quantize(Decimal('1'))
+
+    def behind_by(self, today=None):
+        """Plandan ne kadar geride? Geride degilse 0."""
+        beklenen = self.expected_by(today)
+        if beklenen is None:
+            return None
+        return max(Decimal('0'), beklenen - self.total_saved())
+
+    def estimated_finish(self, today=None):
+        """Sabit tutarli hedefte tahmini bitis gunu. Hesaplanamazsa None."""
+        if not (self.monthly_amount and self.target_amount):
+            return None
+        kalan = self.remaining_amount()
+        if kalan is None or kalan <= 0:
+            return None
+
+        today = today or timezone.localdate()
+        gereken = int((kalan / self.monthly_amount).to_integral_value(
+            rounding=ROUND_CEILING))
+
+        sayac = 0
+        period = today.replace(day=1)
+        # Cok uzak hedeflerde sonsuz dongu olmasin diye 600 ay (50 yil) siniri.
+        for _ in range(600):
+            gun = self.date_for_period(period)
+            if gun >= today:
+                sayac += 1
+                if sayac == gereken:
+                    return gun
+            period = sonraki_ay(period)
+        return None
+
 
 class SavingsDeposit(models.Model):
     """Birikime konan para. Otomatik de olabilir, elle de."""
@@ -280,10 +411,18 @@ class SavingsDeposit(models.Model):
     date = models.DateField(verbose_name='Tarih')
     # Her ay kendiliginden mi eklendi, kullanici mi elle koydu?
     is_automatic = models.BooleanField(default=False)
+    # Para CEKME islemi negatif tutarla kaydedilir. O zaman bu alan,
+    # butceye yazilan gider islemini gosterir.
+    transaction = models.ForeignKey('Transaction', on_delete=models.SET_NULL,
+                                    related_name='savings_withdrawals',
+                                    null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['-date', '-created_at']
+
+    def is_withdrawal(self):
+        return self.amount < 0
 
     def __str__(self):
         return f'{self.amount}, {self.date}, {self.goal.title}'

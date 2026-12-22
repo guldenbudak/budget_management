@@ -31,6 +31,8 @@ urlpatterns = [
          views.SavingsGoalToggleView.as_view(), name='savings_toggle'),
     path('savings/<int:goal_id>/deposit/',
          views.SavingsDepositCreateView.as_view(), name='savings_deposit'),
+    path('savings/<int:goal_id>/withdraw/',
+         views.SavingsWithdrawView.as_view(), name='savings_withdraw'),
 
     path('budgets/<int:budget_id>/categories/new/', views.category_create,
          name='category_create'),

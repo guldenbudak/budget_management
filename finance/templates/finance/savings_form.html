@@ -45,23 +45,47 @@
                 <span class="helptext">{{ form.title.help_text }}</span>
             </div>
 
+            <div style="font-size:13px;color:var(--metin-soluk);line-height:1.6;
+                        background:var(--zemin);padding:12px 14px;border-radius:10px">
+                Hedefini <strong>iki yoldan biriyle</strong> kurabilirsin:<br>
+                <strong>1.</strong> Hedef tutar + hedef tarih yaz → ayda ne ayıracağını
+                sistem hesaplar.<br>
+                <strong>2.</strong> Aylık tutar yaz → her ay o kadar ayrılır.
+            </div>
+
+            {# ---- 1. yol: hedef tutar + tarih ---- #}
+            <div style="display:flex;flex-wrap:wrap;gap:12px">
+                <div style="flex:1 1 170px;display:flex;flex-direction:column;gap:6px">
+                    <label for="{{ form.target_amount.id_for_label }}">
+                        {{ form.target_amount.label }}
+                    </label>
+                    {{ form.target_amount }}
+                    {{ form.target_amount.errors }}
+                    <span class="helptext">{{ form.target_amount.help_text }}</span>
+                </div>
+                <div style="flex:1 1 170px;display:flex;flex-direction:column;gap:6px">
+                    <label for="{{ form.target_date.id_for_label }}">
+                        {{ form.target_date.label }}
+                    </label>
+                    {{ form.target_date }}
+                    {{ form.target_date.errors }}
+                    <span class="helptext">{{ form.target_date.help_text }}</span>
+                </div>
+            </div>
+
+            {# ---- 2. yol: sabit aylik tutar ---- #}
             <div style="display:flex;flex-direction:column;gap:6px">
-                <label for="{{ form.monthly_amount.id_for_label }}">Aylık tutar</label>
+                <label for="{{ form.monthly_amount.id_for_label }}">
+                    Aylık tutar
+                    <span style="font-weight:400;color:var(--metin-soluk)">
+                        (hedef tarih yazdıysan boş bırakabilirsin)
+                    </span>
+                </label>
                 <div class="tutar-kutusu">
                     {{ form.monthly_amount }}
                     <span style="font-size:20px;font-weight:600;color:var(--metin-soluk)">₺</span>
                 </div>
                 {{ form.monthly_amount.errors }}
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:6px">
-                <label for="{{ form.target_amount.id_for_label }}">
-                    {{ form.target_amount.label }}
-                    <span style="font-weight:400;color:var(--metin-soluk)">(isteğe bağlı)</span>
-                </label>
-                {{ form.target_amount }}
-                {{ form.target_amount.errors }}
-                <span class="helptext">{{ form.target_amount.help_text }}</span>
             </div>
 
             <div style="display:flex;flex-wrap:wrap;gap:12px">

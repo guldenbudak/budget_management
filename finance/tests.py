@@ -10,7 +10,7 @@ from .models import (Budget, Membership, MoneyKind, RecurringRun,
                      RecurringTransaction, SavingsDeposit, SavingsGoal,
                      SavingsRun, Transaction)
 from .recurring import process_recurring
-from .savings import process_savings
+from .savings import process_savings, withdraw
 
 SIFRE = 'Test12345!'
 
@@ -779,3 +779,263 @@ class SavingsPermissionTests(TestCase):
 
         self.assertEqual(SavingsDeposit.objects.count(), 1)
         self.assertEqual(SavingsRun.objects.count(), 1)
+
+
+class SavingsTargetDateTests(TestCase):
+    """Tarihli hedefler: aylık tutarı sistem hesaplıyor."""
+
+    def setUp(self):
+        self.ali = User.objects.create_user(username='ali', password=SIFRE)
+        self.butce = Budget.objects.get(owner=self.ali)
+
+    def _hedef(self, **degisiklikler):
+        varsayilan = {
+            'budget': self.butce, 'created_by': self.ali,
+            'title': 'İtalya tatili',
+            'target_amount': Decimal('10000'),
+            'target_date': date(2026, 3, 5),
+            'monthly_amount': None,
+            'day_of_month': 5,
+            'start_date': date(2026, 1, 1),
+        }
+        varsayilan.update(degisiklikler)
+        return SavingsGoal.objects.create(**varsayilan)
+
+    def test_aylik_tutar_hesaplanir_ve_yukari_yuvarlanir(self):
+        """10.000 / 3 ay = 3333,33 -> 3334 (yukarı yuvarlanır)."""
+        hedef = self._hedef()
+
+        self.assertEqual(len(hedef.transfer_dates()), 3)
+        self.assertEqual(hedef.required_monthly(date(2026, 1, 5)), Decimal('3334'))
+
+        process_savings(today=date(2026, 1, 10))
+
+        aktarim = SavingsDeposit.objects.get()
+        self.assertEqual(aktarim.amount, Decimal('3334'))
+
+    def test_elle_ekleme_sonraki_aylik_tutari_dusurur(self):
+        hedef = self._hedef()
+        process_savings(today=date(2026, 1, 10))   # 3334 aktarildi
+
+        # Kullanici elden 2.000 koyuyor.
+        SavingsDeposit.objects.create(goal=hedef, amount=Decimal('2000'),
+                                      date=date(2026, 1, 20), created_by=self.ali)
+
+        # Kalan 10000 - 5334 = 4666, iki aktarim kaldi -> 2333
+        self.assertEqual(hedef.required_monthly(date(2026, 2, 5)), Decimal('2333'))
+
+        process_savings(today=date(2026, 2, 10))
+        subat = SavingsDeposit.objects.filter(date=date(2026, 2, 5)).get()
+        self.assertEqual(subat.amount, Decimal('2333'))
+
+    def test_son_aktarim_sadece_kalan_kadar_ve_hedef_tamamlanir(self):
+        """Sabit 4.000 ₺ ile 10.000 ₺ hedefi: son ay 4.000 değil 2.000 aktarılır."""
+        hedef = self._hedef(monthly_amount=Decimal('4000'), target_date=None)
+
+        process_savings(today=date(2026, 3, 10))
+
+        tutarlar = list(SavingsDeposit.objects.order_by('date')
+                        .values_list('amount', flat=True))
+        self.assertEqual(tutarlar, [Decimal('4000'), Decimal('4000'), Decimal('2000')])
+
+        hedef.refresh_from_db()
+        self.assertEqual(hedef.total_saved(), Decimal('10000'))
+        self.assertTrue(hedef.is_completed())
+        self.assertEqual(hedef.completed_at, date(2026, 3, 5))
+
+        # Tamamlandiktan sonra aktarim durur.
+        process_savings(today=date(2026, 6, 10))
+        self.assertEqual(SavingsDeposit.objects.count(), 3)
+
+    def test_hedef_tarih_gecince_aktarim_durur(self):
+        """Ulaşılamadan süre dolarsa aktarım durur.
+
+        Tarihli hedefte tutar her ay yeniden hesaplandigi icin hedefe
+        normalde yetisilir. Yetisememek icin SABIT (ve yetersiz) bir
+        aylik tutar veriyoruz: ayda 1.000 ile 100.000'e ulasilmaz.
+        """
+        hedef = self._hedef(target_amount=Decimal('100000'),
+                            monthly_amount=Decimal('1000'))
+
+        process_savings(today=date(2026, 6, 10))
+
+        tarihler = list(SavingsDeposit.objects.order_by('date')
+                        .values_list('date', flat=True))
+        # Sadece hedef tarihe kadarki uc aktarim.
+        self.assertEqual(tarihler,
+                         [date(2026, 1, 5), date(2026, 2, 5), date(2026, 3, 5)])
+
+        hedef.refresh_from_db()
+        self.assertTrue(hedef.is_expired(today=date(2026, 6, 10)))
+        self.assertFalse(hedef.is_completed())
+        self.assertGreater(hedef.remaining_amount(), 0)
+
+    def test_plan_durumu(self):
+        hedef = self._hedef()
+        process_savings(today=date(2026, 1, 10))
+
+        # Ocak aktarimi yapildi: plana gore 10000/3 = 3333 olmali, 3334 var.
+        self.assertEqual(hedef.behind_by(today=date(2026, 1, 10)), Decimal('0'))
+
+        # Subat geldi ama aktarim yapilmadi -> geride kaldik.
+        self.assertGreater(hedef.behind_by(today=date(2026, 2, 10)), 0)
+
+    def test_sabit_tutarli_hedefte_tahmini_bitis(self):
+        hedef = self._hedef(monthly_amount=Decimal('4000'), target_date=None)
+        # 10.000 icin 3 aktarim gerekir: Ocak, Subat, Mart.
+        self.assertEqual(hedef.estimated_finish(today=date(2026, 1, 1)),
+                         date(2026, 3, 5))
+
+
+class SavingsWithdrawTests(TestCase):
+    """Birikimden para çekme."""
+
+    def setUp(self):
+        self.ali = User.objects.create_user(username='ali', password=SIFRE)
+        self.butce = Budget.objects.get(owner=self.ali)
+        self.kategori = self.butce.categories.get(name='Diğer', kind=MoneyKind.EXPENSE)
+        self.hedef = SavingsGoal.objects.create(
+            budget=self.butce, created_by=self.ali, title='İtalya tatili',
+            monthly_amount=Decimal('4000'), day_of_month=1,
+            start_date=timezone.localdate(), is_active=False,
+        )
+        SavingsDeposit.objects.create(goal=self.hedef, amount=Decimal('5000'),
+                                      date=timezone.localdate(), created_by=self.ali)
+
+    def test_cekilen_para_birikimden_duser_ve_gider_olur(self):
+        withdraw(goal=self.hedef, user=self.ali, amount=Decimal('1200'),
+                 category=self.kategori, date=timezone.localdate())
+
+        self.assertEqual(self.hedef.total_saved(), Decimal('3800'))
+
+        gider = Transaction.objects.get()
+        self.assertEqual(gider.kind, MoneyKind.EXPENSE)
+        self.assertEqual(gider.amount, Decimal('1200'))
+        self.assertEqual(gider.description, 'İtalya tatili birikiminden')
+        self.assertEqual(gider.budget, self.butce)
+
+        # Cekim kaydi eksi tutarla duruyor ve gidere bagli.
+        cekim = SavingsDeposit.objects.get(amount__lt=0)
+        self.assertTrue(cekim.is_withdrawal())
+        self.assertEqual(cekim.transaction, gider)
+
+    def test_birikenden_fazlasi_cekilemez(self):
+        with self.assertRaises(ValueError):
+            withdraw(goal=self.hedef, user=self.ali, amount=Decimal('9000'),
+                     category=self.kategori)
+
+        # Hicbir sey olusmamali (atomic).
+        self.assertEqual(self.hedef.total_saved(), Decimal('5000'))
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_formdan_fazla_cekme_hata_verir(self):
+        self.client.login(username='ali', password=SIFRE)
+        response = self.client.post(reverse('savings_withdraw', args=[self.hedef.id]), {
+            'amount': '9000', 'category': self.kategori.id,
+            'date': timezone.localdate().isoformat(), 'description': '',
+        })
+
+        self.assertEqual(response.status_code, 200)   # form tekrar gosterildi
+        self.assertIn('amount', response.context['form'].errors)
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_cekme_butce_toplamlarina_yansir(self):
+        """Çekilen para gider olur, birikim azalır; 'Kalan' değişmez."""
+        self.client.login(username='ali', password=SIFRE)
+
+        withdraw(goal=self.hedef, user=self.ali, amount=Decimal('1000'),
+                 category=self.kategori, date=timezone.localdate())
+
+        response = self.client.get(reverse('budget_detail', args=[self.butce.id]))
+        self.assertEqual(response.context['expense'], Decimal('1000'))
+        self.assertEqual(response.context['savings'], Decimal('4000'))
+        # 0 - 1000 - 4000
+        self.assertEqual(response.context['remaining'], Decimal('-5000'))
+
+
+class FormDefaultsTests(TestCase):
+    """Yeni kayıt formlarında "ayın kaçında" bugünün günüyle gelir."""
+
+    def setUp(self):
+        self.ali = User.objects.create_user(username='ali', password=SIFRE)
+        self.butce = Budget.objects.get(owner=self.ali)
+        self.client.login(username='ali', password=SIFRE)
+
+    def test_yeni_birikim_hedefinde_bugunun_gunu(self):
+        response = self.client.get(reverse('savings_create', args=[self.butce.id]))
+        initial = response.context['form'].initial
+        self.assertEqual(initial['day_of_month'], timezone.localdate().day)
+        self.assertEqual(initial['start_date'], timezone.localdate())
+
+    def test_yeni_otomatik_islemde_bugunun_gunu(self):
+        response = self.client.get(reverse('transaction_create', args=[self.butce.id]))
+        self.assertEqual(response.context['form'].initial['date'], timezone.localdate())
+
+        response = self.client.get(reverse('recurring_create', args=[self.butce.id]))
+        initial = response.context['form'].initial
+        self.assertEqual(initial['day_of_month'], timezone.localdate().day)
+        self.assertEqual(initial['start_date'], timezone.localdate())
+
+    def test_duzenlemede_kaydin_kendi_gunu_kalir(self):
+        hedef = SavingsGoal.objects.create(
+            budget=self.butce, created_by=self.ali, title='Tatil',
+            monthly_amount=Decimal('1000'), day_of_month=17,
+            start_date=date(2026, 1, 1), is_active=False,
+        )
+        response = self.client.get(reverse('savings_edit', args=[hedef.id]))
+        self.assertEqual(response.context['form'].initial['day_of_month'], 17)
+
+        kural = RecurringTransaction.objects.create(
+            budget=self.butce, category=self.butce.categories.get(name='Maaş'),
+            created_by=self.ali, kind=MoneyKind.INCOME, amount=Decimal('100'),
+            day_of_month=23, start_date=date(2026, 1, 1), is_active=False,
+        )
+        response = self.client.get(reverse('recurring_edit', args=[kural.id]))
+        self.assertEqual(response.context['form'].initial['day_of_month'], 23)
+
+
+class SavingsGoalFormValidationTests(TestCase):
+    """Hedef formunun doğrulama kuralları."""
+
+    def setUp(self):
+        self.ali = User.objects.create_user(username='ali', password=SIFRE)
+        self.butce = Budget.objects.get(owner=self.ali)
+        self.client.login(username='ali', password=SIFRE)
+        self.url = reverse('savings_create', args=[self.butce.id])
+        self.temel = {
+            'title': 'Tatil', 'day_of_month': '5',
+            'start_date': timezone.localdate().isoformat(), 'is_active': 'on',
+        }
+
+    def _gonder(self, **ek):
+        return self.client.post(self.url, {**self.temel, **ek})
+
+    def test_ikisinden_biri_zorunlu(self):
+        response = self._gonder(monthly_amount='', target_amount='', target_date='')
+
+        self.assertEqual(SavingsGoal.objects.count(), 0)
+        self.assertIn('İki yoldan birini seç',
+                      ' '.join(response.context['form'].non_field_errors()))
+
+    def test_hedef_tarih_varsa_hedef_tutar_zorunlu(self):
+        response = self._gonder(monthly_amount='', target_amount='',
+                                target_date='2027-01-01')
+
+        self.assertEqual(SavingsGoal.objects.count(), 0)
+        self.assertIn('hedef tutarı da yazmalısın',
+                      ' '.join(response.context['form'].non_field_errors()))
+
+    def test_hedef_tarih_gecmiste_olamaz(self):
+        response = self._gonder(monthly_amount='', target_amount='10000',
+                                target_date='2020-01-01')
+
+        self.assertEqual(SavingsGoal.objects.count(), 0)
+        self.assertIn('geçmişte olamaz',
+                      ' '.join(response.context['form'].errors['target_date']))
+
+    def test_sadece_aylik_tutar_yeterli(self):
+        self._gonder(monthly_amount='1500', target_amount='', target_date='')
+
+        hedef = SavingsGoal.objects.get()
+        self.assertEqual(hedef.monthly_amount, Decimal('1500'))
+        self.assertIsNone(hedef.target_date)
