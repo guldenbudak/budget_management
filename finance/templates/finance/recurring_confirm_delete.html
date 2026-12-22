@@ -42,7 +42,7 @@
             </div>
             <div style="font-weight:600;white-space:nowrap;
                         color:{% if recurring.kind == 'income' %}var(--yesil){% else %}var(--kirmizi){% endif %}">
-                {% if recurring.kind == 'income' %}+{% else %}−{% endif %}{{ recurring.amount|floatformat:0 }} ₺
+                {% if recurring.kind == 'income' %}+{% else %}−{% endif %}{{ recurring.amount|floatformat:"-2" }} ₺
             </div>
         </div>
     </div>

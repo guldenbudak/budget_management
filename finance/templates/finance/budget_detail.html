@@ -59,7 +59,7 @@
                 <i class="bi bi-arrow-down-left" style="color:var(--yesil)"></i>Toplam gelir
             </div>
             <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em;color:var(--yesil)">
-                {{ income|floatformat:0 }} ₺
+                {{ income|floatformat:"-2" }} ₺
             </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px">
@@ -67,7 +67,7 @@
                 <i class="bi bi-arrow-up-right" style="color:var(--kirmizi)"></i>Toplam gider
             </div>
             <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em;color:var(--kirmizi)">
-                {{ expense|floatformat:0 }} ₺
+                {{ expense|floatformat:"-2" }} ₺
             </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px">
@@ -75,7 +75,7 @@
                 <i class="bi bi-piggy-bank" style="color:var(--mavi,#3B7A1A)"></i>Birikime aktarılan
             </div>
             <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em">
-                {{ savings|floatformat:0 }} ₺
+                {{ savings|floatformat:"-2" }} ₺
             </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px">
@@ -85,7 +85,7 @@
             </div>
             <div style="font-size:24px;font-weight:600;letter-spacing:-0.02em;
                         color:{% if remaining < 0 %}var(--kirmizi){% else %}var(--metin){% endif %}">
-                {{ remaining|floatformat:0 }} ₺
+                {{ remaining|floatformat:"-2" }} ₺
             </div>
         </div>
     </div>
@@ -178,7 +178,7 @@
 
                 <div style="font-size:15px;font-weight:600;white-space:nowrap;text-align:right;
                             color:{% if transaction.kind == 'income' %}var(--yesil){% else %}var(--kirmizi){% endif %}">
-                    {% if transaction.kind == 'income' %}+{% else %}−{% endif %}{{ transaction.amount|floatformat:0 }} ₺
+                    {% if transaction.kind == 'income' %}+{% else %}−{% endif %}{{ transaction.amount|floatformat:"-2" }} ₺
                 </div>
 
                 <div style="display:flex;justify-content:flex-end;gap:4px">
@@ -250,7 +250,7 @@
         <section class="kart" style="padding:18px 20px;display:flex;flex-direction:column;gap:16px">
             <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
                 <div style="font-size:16px;font-weight:600">Gider dağılımı</div>
-                <div style="font-size:13px;color:var(--metin-soluk)">{{ expense|floatformat:0 }} ₺</div>
+                <div style="font-size:13px;color:var(--metin-soluk)">{{ expense|floatformat:"-2" }} ₺</div>
             </div>
 
             {% if by_category %}
@@ -280,7 +280,7 @@
                                     {{ row.category__name }}
                                 </span>
                             </div>
-                            <span style="font-weight:600">{{ row.total|floatformat:0 }} ₺</span>
+                            <span style="font-weight:600">{{ row.total|floatformat:"-2" }} ₺</span>
                             <span style="font-size:12px;color:var(--metin-soluk);text-align:right">
                                 %{% widthratio row.total expense 100 %}
                             </span>
@@ -334,7 +334,7 @@
 
                     <span style="font-weight:600;white-space:nowrap;
                                  color:{% if kural.kind == 'income' %}var(--yesil){% else %}var(--kirmizi){% endif %}">
-                        {% if kural.kind == 'income' %}+{% else %}−{% endif %}{{ kural.amount|floatformat:0 }} ₺
+                        {% if kural.kind == 'income' %}+{% else %}−{% endif %}{{ kural.amount|floatformat:"-2" }} ₺
                     </span>
 
                     {# Duzenleme/durdurma/silme sadece yetkisi olana. #}
@@ -378,7 +378,7 @@
                                          white-space:nowrap">
                                 {{ row.created_by__username|default:'silinmiş kullanıcı' }}
                             </span>
-                            <span style="font-weight:600">{{ row.total|floatformat:0 }} ₺</span>
+                            <span style="font-weight:600">{{ row.total|floatformat:"-2" }} ₺</span>
                         </div>
                         <div style="height:4px;border-radius:999px;background:var(--ayirac);
                                     margin-left:36px;overflow:hidden">

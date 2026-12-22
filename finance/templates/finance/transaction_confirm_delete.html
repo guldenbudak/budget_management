@@ -40,7 +40,7 @@
             </div>
             <div style="font-weight:600;white-space:nowrap;
                         color:{% if transaction.kind == 'income' %}var(--yesil){% else %}var(--kirmizi){% endif %}">
-                {% if transaction.kind == 'income' %}+{% else %}−{% endif %}{{ transaction.amount|floatformat:0 }} ₺
+                {% if transaction.kind == 'income' %}+{% else %}−{% endif %}{{ transaction.amount|floatformat:"-2" }} ₺
             </div>
         </div>
     </div>

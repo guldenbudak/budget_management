@@ -20,7 +20,7 @@
             Birikimden para çek
         </div>
         <div style="font-size:13px;color:var(--metin-soluk)">
-            {{ goal.title }} · şu an {{ goal.total_saved|floatformat:0 }} ₺
+            {{ goal.title }} · şu an {{ goal.total_saved|floatformat:"-2" }} ₺
         </div>
     </div>
 
@@ -108,4 +108,9 @@
     .tutar-kutusu input:focus { box-shadow: none !important; }
 </style>
 
+{% endblock %}
+
+
+{% block extra_js %}
+{% include 'finance/_tutar_js.html' %}
 {% endblock %}

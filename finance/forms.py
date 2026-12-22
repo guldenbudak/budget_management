@@ -1,5 +1,7 @@
 from django import forms
 from django.utils import timezone
+
+from .fields import TutarField
 from .models import (Transaction, Budget, Category, RecurringTransaction,
                      SavingsGoal, SavingsDeposit, MoneyKind)
 
@@ -25,6 +27,9 @@ class CategorySelect(forms.Select):
 
 
 class TransactionForm(forms.ModelForm):
+    # Turkce yazimi okuyan ortak tutar alani (1.200,50)
+    amount = TutarField(label='Tutar')
+
     class Meta:
         model = Transaction
         widgets = {
@@ -122,6 +127,8 @@ class RecurringTransactionForm(forms.ModelForm):
     sorusu olmasi. Kategori suzme mantigi aynen ayni.
     """
 
+    amount = TutarField(label='Tutar')
+
     class Meta:
         model = RecurringTransaction
         widgets = {
@@ -163,6 +170,9 @@ class SavingsGoalForm(forms.ModelForm):
       a) Hedef tutar + hedef tarih  -> aylik tutari sistem hesaplar
       b) Aylik tutar                -> her ay sabit tutar aktarilir
     """
+
+    monthly_amount = TutarField(label='Aylık tutar', required=False)
+    target_amount = TutarField(label='Hedef tutar', required=False)
 
     class Meta:
         model = SavingsGoal
@@ -229,7 +239,7 @@ class SavingsWithdrawForm(forms.Form):
     dusuyor hem butceye gider yaziyor.
     """
 
-    amount = forms.DecimalField(max_digits=12, decimal_places=2, label='Tutar')
+    amount = TutarField(label='Tutar')
     category = forms.ModelChoiceField(queryset=Category.objects.none(),
                                       label='Gider kategorisi')
     date = forms.DateField(
@@ -260,6 +270,8 @@ class SavingsWithdrawForm(forms.Form):
 
 class SavingsDepositForm(forms.ModelForm):
     """Elle para ekleme formu."""
+
+    amount = TutarField(label='Tutar')
 
     class Meta:
         model = SavingsDeposit

@@ -56,7 +56,7 @@
                 <div style="font-size:12px;color:var(--metin-soluk)">Bu ay kalan</div>
                 <div style="font-size:26px;font-weight:600;letter-spacing:-0.02em;
                             color:{% if budget.remaining < 0 %}var(--kirmizi){% else %}var(--metin){% endif %}">
-                    {{ budget.remaining|floatformat:0 }} ₺
+                    {{ budget.remaining|floatformat:"-2" }} ₺
                 </div>
 
                 {% comment %}
@@ -88,19 +88,19 @@
                 <div style="display:flex;flex-direction:column;gap:2px">
                     <span style="font-size:12px;color:var(--metin-soluk)">Gelir</span>
                     <span style="font-size:14px;font-weight:600;color:var(--yesil)">
-                        {{ budget.income|floatformat:0 }} ₺
+                        {{ budget.income|floatformat:"-2" }} ₺
                     </span>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:2px">
                     <span style="font-size:12px;color:var(--metin-soluk)">Gider</span>
                     <span style="font-size:14px;font-weight:600;color:var(--kirmizi)">
-                        {{ budget.expense|floatformat:0 }} ₺
+                        {{ budget.expense|floatformat:"-2" }} ₺
                     </span>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:2px">
                     <span style="font-size:12px;color:var(--metin-soluk)">Birikim</span>
                     <span style="font-size:14px;font-weight:600">
-                        {{ budget.savings|floatformat:0 }} ₺
+                        {{ budget.savings|floatformat:"-2" }} ₺
                     </span>
                 </div>
             </div>

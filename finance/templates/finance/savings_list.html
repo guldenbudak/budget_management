@@ -14,7 +14,7 @@
     <div style="flex:1;min-width:0">
         <div style="font-size:22px;font-weight:600;letter-spacing:-0.02em">Birikim hedefleri</div>
         <div style="font-size:13px;color:var(--metin-soluk)">
-            Toplam biriken: <strong>{{ total_saved|floatformat:0 }} ₺</strong>
+            Toplam biriken: <strong>{{ total_saved|floatformat:"-2" }} ₺</strong>
         </div>
     </div>
     <a href="{% url 'savings_create' budget.id %}" class="dugme birincil">

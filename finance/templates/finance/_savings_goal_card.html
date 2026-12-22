@@ -22,7 +22,7 @@
             </div>
             <div style="font-size:13px;color:var(--metin-soluk)">
                 {% if goal.monthly_amount %}
-                    Her ayın {{ goal.day_of_month }}. günü {{ goal.monthly_amount|floatformat:0 }} ₺
+                    Her ayın {{ goal.day_of_month }}. günü {{ goal.monthly_amount|floatformat:"-2" }} ₺
                 {% else %}
                     Her ayın {{ goal.day_of_month }}. günü · tutar hedefe göre hesaplanıyor
                 {% endif %}
@@ -34,11 +34,11 @@
 
         <div style="text-align:right">
             <div style="font-size:20px;font-weight:600;letter-spacing:-0.02em">
-                {{ goal.total_saved|floatformat:0 }} ₺
+                {{ goal.total_saved|floatformat:"-2" }} ₺
             </div>
             {% if goal.target_amount %}
                 <div style="font-size:12px;color:var(--metin-soluk)">
-                    / {{ goal.target_amount|floatformat:0 }} ₺ hedef
+                    / {{ goal.target_amount|floatformat:"-2" }} ₺ hedef
                 </div>
             {% endif %}
         </div>
@@ -54,7 +54,7 @@
             <div style="font-size:12px;color:var(--metin-soluk)">
                 %{{ goal.progress_percent }} tamamlandı
                 {% if not goal.is_completed %}
-                    · {{ goal.remaining_amount|floatformat:0 }} ₺ kaldı
+                    · {{ goal.remaining_amount|floatformat:"-2" }} ₺ kaldı
                 {% endif %}
             </div>
         </div>
@@ -67,7 +67,7 @@
                     display:flex;gap:8px;align-items:flex-start">
             <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
             <div>
-                <strong>Süre doldu</strong>, {{ goal.remaining_amount|floatformat:0 }} ₺ eksik kaldı.
+                <strong>Süre doldu</strong>, {{ goal.remaining_amount|floatformat:"-2" }} ₺ eksik kaldı.
                 Aktarım durdu.
                 <a href="{% url 'savings_edit' goal.id %}">Hedef tarihi uzat</a>
             </div>
@@ -80,7 +80,7 @@
         <div style="display:flex;flex-wrap:wrap;gap:18px;font-size:13px">
             <div>
                 <div style="color:var(--metin-soluk);font-size:12px">Hedefe ulaşmak için</div>
-                <div style="font-weight:600">ayda {{ goal.required_monthly|floatformat:0 }} ₺</div>
+                <div style="font-weight:600">ayda {{ goal.required_monthly|floatformat:"-2" }} ₺</div>
             </div>
             <div>
                 <div style="color:var(--metin-soluk);font-size:12px">Kalan aktarım</div>
@@ -90,7 +90,7 @@
                 <div style="color:var(--metin-soluk);font-size:12px">Plan durumu</div>
                 {% if goal.behind_by > 0 %}
                     <div style="font-weight:600;color:var(--kirmizi)">
-                        {{ goal.behind_by|floatformat:0 }} ₺ gerideysin
+                        {{ goal.behind_by|floatformat:"-2" }} ₺ gerideysin
                     </div>
                 {% else %}
                     <div style="font-weight:600;color:var(--yesil)">Plandasın</div>
@@ -160,7 +160,7 @@
                         </span>
                         <span style="font-weight:600;
                                      {% if hareket.is_withdrawal %}color:var(--kirmizi){% endif %}">
-                            {% if hareket.is_withdrawal %}{{ hareket.amount|floatformat:0 }}{% else %}+{{ hareket.amount|floatformat:0 }}{% endif %} ₺
+                            {% if hareket.is_withdrawal %}{{ hareket.amount|floatformat:"-2" }}{% else %}+{{ hareket.amount|floatformat:"-2" }}{% endif %} ₺
                         </span>
                     </div>
                 {% endfor %}
