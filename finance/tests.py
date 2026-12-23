@@ -11,6 +11,9 @@ from .models import (Budget, Membership, MoneyKind, RecurringRun,
                      SavingsRun, Transaction)
 from .recurring import process_recurring
 from .savings import process_savings, withdraw
+from .fields import TutarField
+from .forms import (RecurringTransactionForm, SavingsDepositForm,
+                    SavingsGoalForm, SavingsWithdrawForm, TransactionForm)
 
 SIFRE = 'Test12345!'
 
@@ -1039,3 +1042,90 @@ class SavingsGoalFormValidationTests(TestCase):
         hedef = SavingsGoal.objects.get()
         self.assertEqual(hedef.monthly_amount, Decimal('1500'))
         self.assertIsNone(hedef.target_date)
+
+
+class TurkishNumberFormatTests(TestCase):
+    """Tutarlar Türkçe yazımla okunup Türkçe yazımla gösteriliyor mu?"""
+
+    def setUp(self):
+        self.ali = User.objects.create_user(username='ali', password=SIFRE)
+        self.butce = Budget.objects.get(owner=self.ali)
+        self.kategori = self.butce.categories.get(name='Diğer',
+                                                  kind=MoneyKind.EXPENSE)
+        self.client.login(username='ali', password=SIFRE)
+
+    def _islem_ekle(self, yazilan):
+        return self.client.post(
+            reverse('transaction_create', args=[self.butce.id]),
+            {'kind': MoneyKind.EXPENSE, 'category': self.kategori.id,
+             'amount': yazilan, 'date': timezone.localdate().isoformat(),
+             'description': 'Market'},
+        )
+
+    def test_turkce_yazim_dogru_okunuyor(self):
+        """1.200,50 -> Decimal('1200.50')"""
+        self._islem_ekle('1.200,50')
+
+        self.assertEqual(Transaction.objects.get().amount, Decimal('1200.50'))
+
+    def test_farkli_yazimlar_ayni_sonucu_verir(self):
+        for yazilan, beklenen in [('1200', Decimal('1200')),
+                                  ('1.200', Decimal('1200')),
+                                  ('1200,5', Decimal('1200.5')),
+                                  ('1.200,50', Decimal('1200.50'))]:
+            with self.subTest(yazilan=yazilan):
+                Transaction.objects.all().delete()
+                self._islem_ekle(yazilan)
+                self.assertEqual(Transaction.objects.get().amount, beklenen)
+
+    def test_yanlis_girisler_reddediliyor(self):
+        for yazilan in ['abc', '1,2,3', '12,00 lira']:
+            with self.subTest(yazilan=yazilan):
+                response = self._islem_ekle(yazilan)
+
+                self.assertEqual(Transaction.objects.count(), 0)
+                self.assertIn('amount', response.context['form'].errors)
+                self.assertIn('1.200,50',
+                              ' '.join(response.context['form'].errors['amount']))
+
+    def test_sayfada_turkce_bicimde_gorunuyor(self):
+        self._islem_ekle('1.200,50')
+
+        response = self.client.get(reverse('budget_detail', args=[self.butce.id]))
+
+        self.assertContains(response, '1.200,50 ₺')
+        self.assertNotContains(response, '1200.50')
+
+    def test_kurus_sifirsa_gosterilmiyor(self):
+        self._islem_ekle('1.200')
+
+        response = self.client.get(reverse('budget_detail', args=[self.butce.id]))
+
+        self.assertContains(response, '1.200 ₺')
+        self.assertNotContains(response, '1.200,00 ₺')
+
+    def test_duzenleme_kutusunda_bicimli_geliyor(self):
+        self._islem_ekle('1.200,50')
+        islem = Transaction.objects.get()
+
+        response = self.client.get(reverse('transaction_edit', args=[islem.id]))
+        html = response.content.decode()
+
+        self.assertIn('value="1.200,50"', html)
+        self.assertIn('type="text"', html)        # type="number" olsa kabul etmezdi
+        self.assertIn('inputmode="decimal"', html)
+        self.assertIn('tutar-girdi', html)        # JavaScript'in tutunacagi sinif
+
+    def test_butun_tutar_alanlari_ayni_yardimciyi_kullaniyor(self):
+        """DRY: her formda ayrı ayrı değil, tek bir TutarField."""
+        alanlar = [
+            (TransactionForm(), 'amount'),
+            (RecurringTransactionForm(budget=self.butce), 'amount'),
+            (SavingsGoalForm(), 'monthly_amount'),
+            (SavingsGoalForm(), 'target_amount'),
+            (SavingsDepositForm(), 'amount'),
+            (SavingsWithdrawForm(goal=SavingsGoal(budget=self.butce)), 'amount'),
+        ]
+        for form, ad in alanlar:
+            with self.subTest(form=type(form).__name__, alan=ad):
+                self.assertIsInstance(form.fields[ad], TutarField)

@@ -501,6 +501,75 @@ yoksa **403**.
 
 ---
 
+## Tutar Biçimi (Türkçe)
+
+Tutarlar her yerde Türkçe yazımla görünür ve okunur: **binlik için nokta,
+kuruş için virgül** → `1.200,50`.
+
+İş üç yerde oluyor.
+
+### 1. Yazarken (tarayıcıda)
+
+Tutar kutuları `type="number"` **değil**, `type="text"` + `inputmode="decimal"`.
+Sebebi: tarayıcı `type="number"` kutusuna "1.200,50" yazılmasına izin vermez.
+`inputmode="decimal"` sayesinde telefonda yine rakam klavyesi açılır.
+
+`finance/templates/finance/_tutar_js.html` içindeki küçük script, `tutar-girdi`
+sınıfı olan kutuları dinler ve yazarken anında biçimlendirir:
+
+| Yazdığın | Kutuda görünen |
+|---|---|
+| `1200` | `1.200` |
+| `1200,5` | `1.200,5` |
+| `1200,567` | `1.200,56` (kuruş en fazla 2 hane) |
+| `12a,b00` | `12,00` (harfler atılır) |
+
+İmlecin zıplamaması için şu numara kullanılıyor: biçimlendirmeden **önce**
+imlecin solundaki "anlamlı" karakterler (rakam ve virgül) sayılıyor,
+biçimlendirmeden **sonra** imleç yine o kadar anlamlı karakterin sağına
+konuyor. Araya giren noktalar sayılmadığı için silme ve düzeltme bozulmuyor.
+
+### 2. Kaydederken (sunucuda)
+
+`finance/fields.py` → **`TutarField`**. Okuma işini Django'nun kendi
+yerelleştirmesi yapıyor: alanda `localize=True` varsa Django gelen metni önce
+`sanitize_separators()` ile temizliyor ve aktif dilin (`LANGUAGE_CODE = 'tr'`)
+ayırıcılarına göre `Decimal`'e çeviriyor.
+
+| Kullanıcının yazdığı | Kaydedilen |
+|---|---|
+| `1200` | `Decimal('1200')` |
+| `1.200` | `Decimal('1200')` |
+| `1200,5` | `Decimal('1200.5')` |
+| `1.200,50` | `Decimal('1200.50')` |
+| `abc`, `1,2,3` | hata: "Tutarı sayı olarak yaz. Örnek: 1.200,50 …" |
+
+Aynı `localize=True`, **düzenleme sayfasında** mevcut tutarın da `1.200,50`
+diye basılmasını sağlıyor — ayrıca bir şey yapmaya gerek yok.
+
+### 3. Gösterirken (şablonlarda)
+
+Bütün tutarlar `{{ tutar|floatformat:"-2" }} ₺` ile basılıyor.
+Eksili `-2` şu demek: **kuruş varsa 2 hane göster, yoksa hiç gösterme.**
+
+```
+1200.00  ->  1.200 ₺
+1200.50  ->  1.200,50 ₺
+```
+
+`USE_THOUSAND_SEPARATOR = True` olduğu için binlik noktaları Django koyuyor.
+
+> Önceden `floatformat:0` kullanılıyordu; o **yuvarlıyordu** (1.200,50 → 1.201).
+> `-2` hem yuvarlamıyor hem de gereksiz `,00` yazmıyor.
+
+### DRY: tek yardımcı
+
+`TutarField` tek yerde tanımlı, beş formun hepsi onu kullanıyor:
+`TransactionForm`, `RecurringTransactionForm`, `SavingsGoalForm`
+(aylık tutar + hedef tutar), `SavingsDepositForm`, `SavingsWithdrawForm`.
+Bir test (`test_butun_tutar_alanlari_ayni_yardimciyi_kullaniyor`) bunu
+kontrol ediyor, ileride biri unutursa test düşer.
+
 ## Ekran Görüntüleri
 
 ![Kayıt ol ekranı](docs/01-kayit.png)
@@ -523,7 +592,7 @@ yoksa **403**.
 python manage.py test
 ```
 
-`finance/tests.py` içinde 59 test var.
+`finance/tests.py` içinde 66 test var.
 
 ### Temel testler
 
@@ -719,3 +788,26 @@ python manage.py test
 58. **`test_hedef_tarih_gecmiste_olamaz`**
 59. **`test_sadece_aylik_tutar_yeterli`** — Sabit tutarlı hedef tek başına
     geçerli.
+
+### Türkçe tutar biçimi
+
+60. **`test_turkce_yazim_dogru_okunuyor`** — `1.200,50` → `Decimal('1200.50')`.
+
+61. **`test_farkli_yazimlar_ayni_sonucu_verir`** — `1200`, `1.200`, `1200,5`,
+    `1.200,50` hepsi doğru okunuyor.
+
+62. **`test_yanlis_girisler_reddediliyor`** — `abc`, `1,2,3`, `12,00 lira`
+    reddediliyor ve hata mesajı örneği (`1.200,50`) içeriyor.
+
+63. **`test_sayfada_turkce_bicimde_gorunuyor`** — Sayfada `1.200,50 ₺` var,
+    `1200.50` yok.
+
+64. **`test_kurus_sifirsa_gosterilmiyor`** — `1.200 ₺` görünüyor,
+    `1.200,00 ₺` görünmüyor.
+
+65. **`test_duzenleme_kutusunda_bicimli_geliyor`** — Kutuda
+    `value="1.200,50"`, `type="text"`, `inputmode="decimal"` ve
+    `tutar-girdi` sınıfı var.
+
+66. **`test_butun_tutar_alanlari_ayni_yardimciyi_kullaniyor`** — Beş formun
+    altı tutar alanı da `TutarField`.

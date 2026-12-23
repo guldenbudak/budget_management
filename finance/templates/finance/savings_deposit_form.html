@@ -18,7 +18,7 @@
     <div style="padding:22px 24px 0;display:flex;flex-direction:column;gap:2px">
         <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em">Birikime para ekle</div>
         <div style="font-size:13px;color:var(--metin-soluk)">
-            {{ goal.title }} · şu an {{ goal.total_saved|floatformat:0 }} ₺
+            {{ goal.title }} · şu an {{ goal.total_saved|floatformat:"-2" }} ₺
         </div>
     </div>
 
@@ -74,4 +74,9 @@
     .tutar-kutusu input:focus { box-shadow: none !important; }
 </style>
 
+{% endblock %}
+
+
+{% block extra_js %}
+{% include 'finance/_tutar_js.html' %}
 {% endblock %}

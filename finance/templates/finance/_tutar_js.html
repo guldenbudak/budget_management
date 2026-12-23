@@ -1,0 +1,69 @@
+{% comment %}
+    Tutar kutularını yazarken Türkçe biçimde gösteren küçük script.
+    Sunucu tarafı okuma işini forms/fields.py'deki TutarField yapıyor;
+    burası sadece kullanıcı yazarken gördüğü metni düzenliyor.
+
+    Kullanımı: form şablonunun {% block extra_js %} içinde
+    {% include 'finance/_tutar_js.html' %}
+{% endcomment %}
+<script>
+(function () {
+    // Sadece rakam, tek virgül ve en fazla 2 kuruş hanesi bırak;
+    // tam kısmı üçerli gruplayıp aralara nokta koy.
+    function bicimlendir(ham) {
+        var temiz = ham.replace(/[^\d,]/g, '');
+        var virgul = temiz.indexOf(',');
+
+        var tam = virgul === -1 ? temiz : temiz.slice(0, virgul);
+        var kurus = virgul === -1
+            ? null
+            : temiz.slice(virgul + 1).replace(/,/g, '').slice(0, 2);
+
+        // Baştaki gereksiz sıfırları at ("007" -> "7"), ama tek "0" kalsın.
+        tam = tam.replace(/^0+(?=\d)/, '');
+
+        // Üçerli gruplama: sağdan üçer üçer ayırıp araya nokta koy.
+        var gruplu = tam.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+        return kurus === null ? gruplu : gruplu + ',' + kurus;
+    }
+
+    // İmleç zıplamasın diye: imlecin solunda kaç "anlamlı" karakter
+    // (rakam ya da virgül) varsa, yeni metinde de o kadarının sağına koy.
+    function anlamliSay(metin) {
+        return metin.replace(/[^\d,]/g, '').length;
+    }
+
+    function imlecYeri(yeni, hedefAdet) {
+        if (hedefAdet === 0) { return 0; }
+        var sayac = 0;
+        for (var i = 0; i < yeni.length; i++) {
+            if (/[\d,]/.test(yeni[i])) {
+                sayac++;
+                if (sayac === hedefAdet) { return i + 1; }
+            }
+        }
+        return yeni.length;
+    }
+
+    function bagla(kutu) {
+        // Sayfa açılırken mevcut değeri de düzelt (düzenleme sayfaları).
+        kutu.value = bicimlendir(kutu.value);
+
+        kutu.addEventListener('input', function () {
+            var eski = kutu.value;
+            var imlec = kutu.selectionStart;
+            var hedef = anlamliSay(eski.slice(0, imlec));
+
+            var yeni = bicimlendir(eski);
+            if (yeni === eski) { return; }
+
+            kutu.value = yeni;
+            var yer = imlecYeri(yeni, hedef);
+            kutu.setSelectionRange(yer, yer);
+        });
+    }
+
+    document.querySelectorAll('.tutar-girdi').forEach(bagla);
+})();
+</script>
