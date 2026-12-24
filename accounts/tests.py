@@ -2,6 +2,8 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
+from .models import Profile
+
 
 class ProfileViewTests(TestCase):
 
@@ -23,3 +25,28 @@ class ProfileViewTests(TestCase):
         })
         self.user.refresh_from_db()
         self.assertEqual(self.user.first_name,'Gülden')
+
+
+class ProfileSignalTests(TestCase):
+    """Kullanıcı oluşunca profili kendiliğinden açılıyor mu?"""
+
+    def test_yeni_kullaniciya_profil_acilir(self):
+        kullanici = User.objects.create_user(username='yeni',
+                                             password='Test12345!')
+
+        # Sinyal calistiysa profil zaten vardir; yoksa burasi hata verir.
+        profil = Profile.objects.get(user=kullanici)
+        self.assertEqual(profil.avatar, 'neseli')
+        # İliskinin ters yonu de calismali: kullanici.profile
+        self.assertEqual(kullanici.profile, profil)
+
+    def test_tekrar_kaydedince_ikinci_profil_acilmaz(self):
+        """Sinyal sadece created=True iken calismali."""
+        kullanici = User.objects.create_user(username='yeni',
+                                             password='Test12345!')
+
+        kullanici.first_name = 'Gülden'
+        kullanici.save()
+        kullanici.save()       # bir kez daha: yine yeni profil olmamali
+
+        self.assertEqual(Profile.objects.filter(user=kullanici).count(), 1)
