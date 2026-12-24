@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Profilim · Bütçe Takip{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>Profilim</span>
+</div>
+
+<div style="max-width:480px">
+<div class="kart kart-golge">
+
+    {# ---- Ust kisim: baslangic harfi, kullanici adi, uyelik tarihi ---- #}
+    <div style="padding:22px 24px 0;display:flex;align-items:center;gap:14px">
+        {# rozet-kare 32px ve kosesi hafif yuvarlak; burada buyutup tam daire yapiyoruz. #}
+        <div class="rozet-kare" style="width:52px;height:52px;border-radius:50%;
+                                       font-size:22px;flex:none">
+            {{ user.username|first|upper }}
+        </div>
+        <div style="min-width:0">
+            <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em;
+                        overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                {{ user.username }}
+            </div>
+            <div style="font-size:13px;color:var(--metin-soluk)">
+                Üyelik: {{ user.date_joined|date:'j F Y' }}
+            </div>
+        </div>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="padding:18px 24px 20px;display:flex;flex-direction:column;gap:16px">
+
+            {% if form.non_field_errors %}
+                <div style="font-size:13px;color:var(--kirmizi);display:flex;gap:8px;
+                            align-items:flex-start;background:var(--kirmizi-acik);
+                            padding:12px 14px;border-radius:10px">
+                    <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
+                    <div>{% for hata in form.non_field_errors %}{{ hata }}{% endfor %}</div>
+                </div>
+            {% endif %}
+
+            {% comment %}
+                Alanlari tek tek yazmak yerine donguyle basiyoruz. Boylece
+                ProfileForm'a ileride yeni bir alan eklenince (avatar gibi)
+                bu dosyaya dokunmak gerekmiyor.
+            {% endcomment %}
+            {% for alan in form %}
+                <div style="display:flex;flex-direction:column;gap:6px">
+                    <label for="{{ alan.id_for_label }}">{{ alan.label }}</label>
+                    {{ alan }}
+                    {{ alan.errors }}
+                    {% if alan.help_text %}
+                        <span class="helptext">{{ alan.help_text }}</span>
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            <a href="{% url 'dashboard' %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme birincil">
+                <i class="bi bi-check-lg"></i>Kaydet
+            </button>
+        </div>
+    </form>
+</div>
+</div>
+
+{% endblock %}

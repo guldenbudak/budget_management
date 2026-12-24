@@ -300,10 +300,14 @@
         <div style="flex:1"></div>
 
         <div class="kenar-kullanici">
-            <div class="avatar" style="width:32px;height:32px;font-size:13px;background:#2F9580">
-                {{ user.username|first|upper }}
-            </div>
-            <div style="flex:1;min-width:0;font-size:14px;font-weight:500">{{ user.username }}</div>
+            <a href="{% url 'profile' %}" title="Profilim"
+               style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;
+                      color:inherit;text-decoration:none">
+                <div class="avatar" style="width:32px;height:32px;font-size:13px;background:#2F9580">
+                    {{ user.username|first|upper }}
+                </div>
+                <div style="flex:1;min-width:0;font-size:14px;font-weight:500">{{ user.username }}</div>
+            </a>
 
             {# data-onay: asagidaki JS bu yaziyi okuyup onay penceresinde gosteriyor. #}
             <form method="post" action="{% url 'logout' %}" style="margin:0"
