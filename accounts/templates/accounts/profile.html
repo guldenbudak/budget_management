@@ -63,8 +63,13 @@
 
         </div>
 
-        <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 22px;
-                    border-top:1px solid var(--ayirac)">
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;
+                    padding:16px 24px 22px;border-top:1px solid var(--ayirac)">
+            {# margin-right:auto linki sola iter, dugmeler sagda kalir. #}
+            <a href="{% url 'password_change' %}"
+               style="margin-right:auto;font-size:13px;display:inline-flex;gap:6px;align-items:center">
+                <i class="bi bi-key"></i>Şifremi değiştir
+            </a>
             <a href="{% url 'dashboard' %}" class="dugme">Vazgeç</a>
             <button type="submit" class="dugme birincil">
                 <i class="bi bi-check-lg"></i>Kaydet

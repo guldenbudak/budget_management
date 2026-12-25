@@ -99,3 +99,50 @@ class AvatarViewTests(TestCase):
         # O yuzden kelimeyi degil, dogru input'un isaretli oldugunu ariyoruz.
         self.assertRegex(html, r'value="neseli"\s+checked')
         self.assertIn('CC BY 4.0', html)        # lisans notu
+
+
+class PasswordChangeTests(TestCase):
+    """Şifre değiştirme sayfası."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='gulden',
+                                             password='Test12345!')
+        self.url = reverse('password_change')
+
+    def test_giris_yapmayan_login_sayfasina_gider(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/login/', response['Location'])
+
+    def test_dogru_eski_sifreyle_sifre_degisir(self):
+        self.client.login(username='gulden', password='Test12345!')
+
+        response = self.client.post(self.url, {
+            'old_password': 'Test12345!',
+            'new_password1': 'YeniSifre!2026',
+            'new_password2': 'YeniSifre!2026',
+        })
+
+        # Veritabanindaki guncel hali al, yoksa eski kopyaya bakariz.
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('YeniSifre!2026'))
+        self.assertRedirects(response, reverse('profile'))
+
+        # Sifre degisince Django oturumu kapatmamali (update_session_auth_hash).
+        response = self.client.get(reverse('profile'))
+        self.assertEqual(response.status_code, 200)
+
+    def test_yanlis_eski_sifreyle_sifre_degismez(self):
+        self.client.login(username='gulden', password='Test12345!')
+
+        response = self.client.post(self.url, {
+            'old_password': 'YanlisSifre!',
+            'new_password1': 'YeniSifre!2026',
+            'new_password2': 'YeniSifre!2026',
+        })
+
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('Test12345!'))   # eskisi gecerli
+        self.assertEqual(response.status_code, 200)               # form hatayla geri geldi
+        self.assertIn('old_password', response.context['form'].errors)
