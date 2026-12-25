@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse_lazy
 from django.views.generic import UpdateView
-from .forms import RegisterForm, ProfileForm
+from .forms import RegisterForm, ProfileForm, AvatarForm
 
 
 class ProfileView(LoginRequiredMixin, UpdateView):
@@ -17,6 +17,19 @@ class ProfileView(LoginRequiredMixin, UpdateView):
 
     def form_valid(self, form):
         messages.success(self.request, 'Bilgilerin güncellendi.')
+        return super().form_valid(form)
+
+
+class AvatarView(LoginRequiredMixin, UpdateView):
+    form_class = AvatarForm
+    template_name = 'accounts/avatar.html'
+    success_url = reverse_lazy('profile')
+
+    def get_object(self, queryset=None):
+        return self.request.user.profile
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Avatarın güncellendi.')
         return super().form_valid(form)
 
 

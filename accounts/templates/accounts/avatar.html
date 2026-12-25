@@ -1,0 +1,157 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Avatar seç · Bütçe Takip{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'profile' %}">Profilim</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>Avatar</span>
+</div>
+
+<style>
+    /* ---- Avatar izgarasi ---- */
+    .avatar-izgara {
+        display: grid;
+        /* auto-fill + minmax: ekran daraldikca sutun sayisi kendiliginden azalir,
+           yani mobilde ayrica medya sorgusu yazmaya gerek kalmaz. */
+        grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+        gap: 14px;
+    }
+
+    /* Radyo dugmesini gizliyoruz ama ekran okuyucudan saklamiyoruz:
+       display:none yerine opacity 0 + konumlandirma. Klavyeyle de secilebilir. */
+    .avatar-secim input {
+        position: absolute; opacity: 0;
+        width: 1px; height: 1px; margin: 0;
+    }
+
+    .avatar-secim {
+        position: relative;
+        display: block;
+        cursor: pointer;
+    }
+
+    .avatar-kutu {
+        border: 2px solid var(--kenarlik);
+        border-radius: 18px;
+        background: var(--kart);
+        padding: 10px 10px 8px;
+        display: flex; flex-direction: column; align-items: center; gap: 6px;
+        transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease;
+    }
+
+    .avatar-kutu img {
+        width: 100%; max-width: 92px; aspect-ratio: 1 / 1;
+        border-radius: 50%;
+        background: var(--notr);
+        display: block;
+    }
+
+    .avatar-ad {
+        font-size: 13px; font-weight: 500; color: var(--etiket);
+        text-align: center;
+    }
+
+    /* Uzerine gelince hafif buyusun */
+    .avatar-secim:hover .avatar-kutu {
+        transform: scale(1.04);
+        border-color: var(--odak);
+    }
+
+    /* Secili olan belirgin olsun. :checked + div -> isaretli input'un
+       hemen ardindaki kutuyu secer. JavaScript'e gerek yok. */
+    .avatar-secim input:checked + .avatar-kutu {
+        border-color: var(--yesil);
+        box-shadow: 0 0 0 3px var(--yesil-acik);
+        background: var(--yesil-acik);
+    }
+
+    /* Klavyeyle gezerken de nerede oldugu gorunsun */
+    .avatar-secim input:focus-visible + .avatar-kutu {
+        border-color: var(--odak);
+        box-shadow: 0 0 0 3px var(--yesil-acik);
+    }
+
+    .avatar-secim input:checked + .avatar-kutu .avatar-ad {
+        color: var(--yesil-koyu); font-weight: 600;
+    }
+
+    /* Secili olanin kosesine onay isareti */
+    .avatar-secim input:checked + .avatar-kutu::after {
+        content: "\F26E";                 /* bootstrap-icons: check-lg */
+        font-family: "bootstrap-icons";
+        position: absolute; top: 6px; right: 6px;
+        width: 22px; height: 22px; border-radius: 50%;
+        background: var(--yesil); color: #fff;
+        font-size: 12px; line-height: 22px; text-align: center;
+    }
+</style>
+
+<div style="max-width:720px">
+<div class="kart kart-golge">
+
+    <div style="padding:22px 24px 0;display:flex;flex-direction:column;gap:2px">
+        <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em">Avatar seç</div>
+        <div style="font-size:13px;color:var(--metin-soluk)">
+            Bütçelerde ve sol menüde bu resim görünecek.
+        </div>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="padding:18px 24px 20px;display:flex;flex-direction:column;gap:16px">
+
+            {% if form.non_field_errors %}
+                <div style="font-size:13px;color:var(--kirmizi);display:flex;gap:8px;
+                            align-items:flex-start;background:var(--kirmizi-acik);
+                            padding:12px 14px;border-radius:10px">
+                    <i class="bi bi-exclamation-circle" style="margin-top:2px"></i>
+                    <div>{% for hata in form.non_field_errors %}{{ hata }}{% endfor %}</div>
+                </div>
+            {% endif %}
+
+            {{ form.avatar.errors }}
+
+            {% comment %}
+                form.avatar yerine tek tek seceneklerin uzerinden geciyoruz:
+                secenek.data.value  -> 'neseli' (dosya adi)
+                secenek.choice_label -> 'Neşeli' (ekranda gorunen ad)
+                secenek.data.selected -> su an secili mi
+
+                Her secenek bir <label>; icinde gizli radyo + gorunen kutu var.
+                Resme tiklamak label'a tiklamak demek, o da radyoyu isaretler.
+            {% endcomment %}
+            <div class="avatar-izgara">
+                {% for secenek in form.avatar %}
+                    <label class="avatar-secim">
+                        <input type="radio" name="{{ form.avatar.html_name }}"
+                               value="{{ secenek.data.value }}"
+                               {% if secenek.data.selected %}checked{% endif %}>
+                        <div class="avatar-kutu">
+                            <img src="{% static 'accounts/avatars/'|add:secenek.data.value|add:'.svg' %}"
+                                 alt="{{ secenek.choice_label }}">
+                            <span class="avatar-ad">{{ secenek.choice_label }}</span>
+                        </div>
+                    </label>
+                {% endfor %}
+            </div>
+
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            <a href="{% url 'profile' %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme birincil">
+                <i class="bi bi-check-lg"></i>Kaydet
+            </button>
+        </div>
+    </form>
+</div>
+
+{% include 'accounts/_avatar_lisans.html' %}
+</div>
+
+{% endblock %}

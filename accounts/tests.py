@@ -50,3 +50,52 @@ class ProfileSignalTests(TestCase):
         kullanici.save()       # bir kez daha: yine yeni profil olmamali
 
         self.assertEqual(Profile.objects.filter(user=kullanici).count(), 1)
+
+
+class AvatarViewTests(TestCase):
+    """Avatar seçme sayfası."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='gulden',
+                                             password='Test12345!')
+        self.url = reverse('avatar')
+
+    def test_giris_yapmayan_login_sayfasina_gider(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/login/', response['Location'])
+
+    def test_avatar_secilebiliyor(self):
+        self.client.login(username='gulden', password='Test12345!')
+
+        self.client.post(self.url, {'avatar': 'sinsi'})
+
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.avatar, 'sinsi')
+
+    def test_listede_olmayan_deger_kabul_edilmez(self):
+        """choices disindaki bir deger profili degistirmemeli."""
+        self.client.login(username='gulden', password='Test12345!')
+
+        response = self.client.post(self.url, {'avatar': 'olmayan'})
+
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.avatar, 'neseli')   # degismedi
+        self.assertEqual(response.status_code, 200)            # form hatayla geri geldi
+        self.assertIn('avatar', response.context['form'].errors)
+
+    def test_sayfada_12_avatar_ve_secili_olan_var(self):
+        self.client.login(username='gulden', password='Test12345!')
+
+        response = self.client.get(self.url)
+        html = response.content.decode()
+
+        # base.html'deki CSS metninde de 'type="radio"' gectigi icin
+        # onu degil, her avatarin kendi etiketini sayiyoruz.
+        self.assertEqual(html.count('class="avatar-secim"'), 12)
+        self.assertIn('accounts/avatars/neseli.svg', html)
+        # 'checked' kelimesi sayfadaki CSS'te de geciyor (input:checked kurali).
+        # O yuzden kelimeyi degil, dogru input'un isaretli oldugunu ariyoruz.
+        self.assertRegex(html, r'value="neseli"\s+checked')
+        self.assertIn('CC BY 4.0', html)        # lisans notu

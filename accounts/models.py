@@ -24,3 +24,7 @@ class Profile(models.Model):
 
     def __str__(self):
         return f'{self.user.username} profili'
+
+    @property
+    def avatar_yolu(self):
+        return f'accounts/avatars/{self.avatar}.svg'
