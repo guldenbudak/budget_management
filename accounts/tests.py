@@ -24,7 +24,7 @@ class ProfileViewTests(TestCase):
             'email': 'gulden@example.com',
         })
         self.user.refresh_from_db()
-        self.assertEqual(self.user.first_name,'Gülden')
+        self.assertEqual(self.user.first_name, 'Gülden')
 
 
 class ProfileSignalTests(TestCase):
@@ -47,7 +47,7 @@ class ProfileSignalTests(TestCase):
 
         kullanici.first_name = 'Gülden'
         kullanici.save()
-        kullanici.save()       # bir kez daha: yine yeni profil olmamali
+        kullanici.save()  # bir kez daha: yine yeni profil olmamali
 
         self.assertEqual(Profile.objects.filter(user=kullanici).count(), 1)
 
@@ -81,8 +81,8 @@ class AvatarViewTests(TestCase):
         response = self.client.post(self.url, {'avatar': 'olmayan'})
 
         self.user.profile.refresh_from_db()
-        self.assertEqual(self.user.profile.avatar, 'neseli')   # degismedi
-        self.assertEqual(response.status_code, 200)            # form hatayla geri geldi
+        self.assertEqual(self.user.profile.avatar, 'neseli')  # degismedi
+        self.assertEqual(response.status_code, 200)  # form hatayla geri geldi
         self.assertIn('avatar', response.context['form'].errors)
 
     def test_sayfada_12_avatar_ve_secili_olan_var(self):
@@ -98,4 +98,39 @@ class AvatarViewTests(TestCase):
         # 'checked' kelimesi sayfadaki CSS'te de geciyor (input:checked kurali).
         # O yuzden kelimeyi degil, dogru input'un isaretli oldugunu ariyoruz.
         self.assertRegex(html, r'value="neseli"\s+checked')
-        self.assertIn('CC BY 4.0', html)        # lisans notu
+        self.assertIn('CC BY 4.0', html)  # lisans notu
+
+
+class PasswordChangeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('gulden', password='EskiSifre123!')
+        self.url = reverse('password_change')
+
+    def test_giris_yapmayan_yonlendirilir(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 302)
+
+    def test_sifre_degisir_ve_oturum_acik_kalir(self):
+        self.client.login(username='gulden', password='EskiSifre123!')
+        response = self.client.post(self.url, {
+            'old_password': 'EskiSifre123!',
+            'new_password1': 'YeniSifre456!',
+            'new_password2': 'YeniSifre456!',
+        })
+        self.assertRedirects(response, reverse('profile'))
+
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('YeniSifre456!'))
+
+        response = self.client.get(reverse('profile'))
+        self.assertEqual(response.status_code, 200)
+
+    def test_yanlis_eski_sifre_ile_degismez(self):
+        self.client.login(username='gulden', password='EskiSifre123!')
+        self.client.post(self.url, {
+            'old_password': 'YanlisSifre!',
+            'new_password1': 'YeniSifre456!',
+            'new_password2': 'YeniSifre456!',
+        })
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('EskiSifre123!'))
