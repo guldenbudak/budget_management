@@ -51,6 +51,8 @@
                     <label for="{{ form.password.id_for_label }}">Şifre</label>
                     {{ form.password }}
                     {{ form.password.errors }}
+                    <a href="{% url 'password_reset' %}"
+                       style="align-self:flex-end;font-size:13px">Şifremi unuttum</a>
                 </div>
 
                 <button type="submit" class="dugme birincil" style="height:46px;width:100%">
