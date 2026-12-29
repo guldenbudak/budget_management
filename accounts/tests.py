@@ -134,3 +134,38 @@ class PasswordChangeTests(TestCase):
         })
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('EskiSifre123!'))
+
+
+class RegisterEmailTests(TestCase):
+    def setUp(self):
+        User.objects.create_user(username='ayse', email='ayse@example.com',
+                                 password='Test12345!')
+        self.url = reverse('register')
+
+    def test_ayni_eposta_ile_kayit_olunamaz(self):
+        response = self.client.post(self.url, {
+            'username': 'yeni',
+            'email': 'ayse@example.com',
+            'password1': 'GucluSifre123!',
+            'password2': 'GucluSifre123!',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username='yeni').exists())
+
+    def test_buyuk_harfli_ayni_eposta_da_engellenir(self):
+        self.client.post(self.url, {
+            'username': 'yeni',
+            'email': 'AYSE@EXAMPLE.COM',
+            'password1': 'GucluSifre123!',
+            'password2': 'GucluSifre123!',
+        })
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_farkli_eposta_ile_kayit_olunur(self):
+        self.client.post(self.url, {
+            'username': 'yeni',
+            'email': 'yeni@example.com',
+            'password1': 'GucluSifre123!',
+            'password2': 'GucluSifre123!',
+        })
+        self.assertTrue(User.objects.filter(username='yeni').exists())

@@ -10,6 +10,12 @@ class RegisterForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         fields = ('username', 'email')
 
+    def clean_email(self):
+        email = self.cleaned_data['email']
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError('Bu e-posta adresi zaten kullanılıyor.')
+        return email
+
 
 class ProfileForm(forms.ModelForm):
     class Meta:
