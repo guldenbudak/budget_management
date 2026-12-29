@@ -1,4 +1,8 @@
+import re
+
+from django.conf import settings
 from django.contrib.auth.models import User
+from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 
@@ -169,3 +173,41 @@ class RegisterEmailTests(TestCase):
             'password2': 'GucluSifre123!',
         })
         self.assertTrue(User.objects.filter(username='yeni').exists())
+
+
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('ayse', email='ayse@example.com',
+                                             password='EskiSifre123!')
+        self.url = reverse('password_reset')
+
+    def test_kayitli_epostaya_mail_gider(self):
+        response = self.client.post(self.url, {'email': 'ayse@example.com'})
+        self.assertRedirects(response, reverse('password_reset_done'))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('/reset/', mail.outbox[0].body)
+
+    def test_kayitsiz_epostaya_mail_gitmez(self):
+        response = self.client.post(self.url, {'email': 'kimseyok@example.com'})
+        self.assertRedirects(response, reverse('password_reset_done'))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_maildeki_linkle_sifre_degisir(self):
+        self.client.post(self.url, {'email': 'ayse@example.com'})
+        link = re.search(r'/reset/[^/\s]+/[^/\s]+/', mail.outbox[0].body).group()
+
+        response = self.client.get(link, follow=True)
+        yeni_sifre_adresi = response.redirect_chain[-1][0]
+        self.client.post(yeni_sifre_adresi, {
+            'new_password1': 'YeniSifre456!',
+            'new_password2': 'YeniSifre456!',
+        })
+
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('YeniSifre456!'))
+
+    def test_bizim_sablonumuz_kullanilir(self):
+        response = self.client.get(self.url)
+        self.assertTemplateUsed(response, 'registration/password_reset_form.html')
+        sablon = response.templates[0]
+        self.assertNotIn('contrib/admin', sablon.origin.name)
