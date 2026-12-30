@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Hesabımı sil · Bütçe Takip{% endblock %}
+{% block content %}
+
+<div class="iz" style="margin-bottom:18px">
+    <a href="{% url 'dashboard' %}">Genel bakış</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <a href="{% url 'profile' %}">Profilim</a>
+    <i class="bi bi-chevron-right" style="font-size:10px"></i>
+    <span>Hesabımı sil</span>
+</div>
+
+<div style="max-width:480px">
+<div class="kart kart-golge">
+
+    <div style="padding:22px 24px 0">
+        <div style="font-size:19px;font-weight:600;letter-spacing:-0.01em">Hesabımı sil</div>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="padding:18px 24px 20px;display:flex;flex-direction:column;gap:16px">
+
+            {# ---- Uyari kutusu: geri donusu yok ---- #}
+            <div style="font-size:13px;line-height:1.55;color:var(--kirmizi);display:flex;gap:10px;
+                        align-items:flex-start;background:var(--kirmizi-acik);
+                        padding:12px 14px;border-radius:10px">
+                <i class="bi bi-exclamation-triangle" style="margin-top:2px"></i>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                    <strong>Bu işlem geri alınamaz.</strong>
+                    {% if silinecek_butceler %}
+                        <div>Başka üyesi olmadığı için şu bütçeler tüm işlemleriyle birlikte <strong>silinecek</strong>:</div>
+                        <ul style="margin:0;padding-left:18px">
+                            {% for budget in silinecek_butceler %}
+                                <li>{{ budget.name }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                    <div>Başkalarının bütçelerine girdiğin işlemler silinmez; orada "Silinmiş kullanıcı" olarak görünür.</div>
+                </div>
+            </div>
+
+            {% if form.non_field_errors %}
+                <div style="font-size:13px;color:var(--kirmizi)">
+                    {% for hata in form.non_field_errors %}{{ hata }}{% endfor %}
+                </div>
+            {% endif %}
+
+            {# ---- Ortak butceler: kime devredilecek? ---- #}
+            {% if devret_alanlari %}
+                <div style="font-size:13px;color:var(--metin-soluk)">
+                    Sahibi olduğun ortak bütçeler silinmeyecek; her biri için yeni sahibi seç.
+                </div>
+                {% for alan in devret_alanlari %}
+                    <div style="display:flex;flex-direction:column;gap:6px">
+                        <label for="{{ alan.id_for_label }}">{{ alan.label }}</label>
+                        {{ alan }}
+                        {{ alan.errors }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {# ---- Son onay: sifre ---- #}
+            <div style="display:flex;flex-direction:column;gap:6px">
+                <label for="{{ form.sifre.id_for_label }}">{{ form.sifre.label }}</label>
+                {{ form.sifre }}
+                {{ form.sifre.errors }}
+                <span class="helptext">Onaylamak için şifreni yaz.</span>
+            </div>
+
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;padding:16px 24px 22px;
+                    border-top:1px solid var(--ayirac)">
+            <a href="{% url 'profile' %}" class="dugme">Vazgeç</a>
+            <button type="submit" class="dugme tehlike">
+                <i class="bi bi-trash3"></i>Hesabımı kalıcı olarak sil
+            </button>
+        </div>
+    </form>
+</div>
+</div>
+
+{% endblock %}
