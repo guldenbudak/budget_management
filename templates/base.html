@@ -260,14 +260,162 @@
         box-shadow: 0 24px 64px rgba(10,14,9,.28);
     }
 
+    /* ---- Yeni yil temasi ----
+       Sadece context processor tema='yeni_yil' dediginde (Aralik/Ocak)
+       body'ye tema-yeni_yil sinifi geliyor; bant ve kar o zaman basiliyor. */
+    .yy-bant {
+        display: flex; align-items: center; gap: 12px;
+        margin-bottom: 18px; padding: 10px 10px 10px 16px;
+        border-radius: 12px; border: 1px solid rgba(168,217,95,.25);
+        background: var(--gece); color: var(--gece-yazi);
+        font-size: 14px; font-weight: 500; line-height: 1.45;
+        position: relative;   /* isik zinciri bandin ust kenarina gore konumlaniyor */
+    }
+    .yy-yazi { flex: 1; min-width: 0; }
+    /* Giris/kayit sayfalarinda sol menu yok: bandi ortala. */
+    .yy-bant.ortali { width: calc(100% - 32px); max-width: 560px; margin: 20px auto 0; }
+    .yy-kapat {
+        flex: none; width: 30px; height: 30px; padding: 0;
+        border: 0; border-radius: 8px;
+        background: transparent; color: var(--gece-soluk);
+        font-size: 20px; line-height: 1;
+    }
+    .yy-kapat:hover { background: rgba(255,255,255,.08); color: #fff; }
+    .yy-kapat:focus-visible { outline: 2px solid var(--lime); outline-offset: 1px; }
+
+    /* Kar/konfeti: sayfanin EN ARKASINDA (z-index 0). Sayfa katmanlari
+       z-index 1 ile ustte duruyor; parcalar sadece bos zeminde gorunur,
+       kartlarin ve yazilarin onune gecmez. pointer-events:none -> tiklama yakalamaz. */
+    .kabuk, .auth-kat { position: relative; z-index: 1; }
+    .kar { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+    .kar span {
+        position: absolute; top: -12px;
+        width: 7px; height: 7px; border-radius: 50%;
+        background: var(--lime); opacity: .6;
+        animation: kar-dus 16s linear infinite;
+    }
+    /* Her parca farkli yerden, farkli hizda, farkli renkte duser.
+       Negatif gecikme: sayfa acilir acilmaz parcalar zaten yolun ortasinda olsun. */
+    .kar span:nth-child(1)  { left: 4%;  animation-duration: 15s; animation-delay: -2s; }
+    .kar span:nth-child(2)  { left: 13%; animation-duration: 19s; animation-delay: -9s;  background: var(--yesil); border-radius: 2px; }
+    .kar span:nth-child(3)  { left: 22%; animation-duration: 13s; animation-delay: -5s;  background: var(--kirmizi); width: 5px; height: 5px; }
+    .kar span:nth-child(4)  { left: 31%; animation-duration: 21s; animation-delay: -14s; }
+    .kar span:nth-child(5)  { left: 40%; animation-duration: 17s; animation-delay: -1s;  background: var(--odak); border-radius: 2px; }
+    .kar span:nth-child(6)  { left: 49%; animation-duration: 14s; animation-delay: -11s; width: 5px; height: 5px; }
+    .kar span:nth-child(7)  { left: 58%; animation-duration: 20s; animation-delay: -6s;  background: var(--kirmizi); border-radius: 2px; }
+    .kar span:nth-child(8)  { left: 67%; animation-duration: 16s; animation-delay: -12s; background: var(--yesil); }
+    .kar span:nth-child(9)  { left: 76%; animation-duration: 18s; animation-delay: -3s;  width: 5px; height: 5px; }
+    .kar span:nth-child(10) { left: 85%; animation-duration: 13s; animation-delay: -8s;  background: var(--odak); }
+    .kar span:nth-child(11) { left: 93%; animation-duration: 22s; animation-delay: -16s; border-radius: 2px; }
+    .kar span:nth-child(12) { left: 53%; animation-duration: 24s; animation-delay: -19s; background: var(--yesil); width: 5px; height: 5px; }
+
+    /* Konfetilerin arasinda birkac ❄ kar tanesi (13-17. parcalar). */
+    .kar span.tane {
+        width: auto; height: auto; border-radius: 0; background: none;
+        color: #9BB7CC; font-size: 14px; line-height: 1; opacity: .75;
+    }
+    .kar span:nth-child(13) { left: 9%;  animation-duration: 18s; animation-delay: -4s;  font-size: 16px; }
+    .kar span:nth-child(14) { left: 36%; animation-duration: 23s; animation-delay: -13s; }
+    .kar span:nth-child(15) { left: 62%; animation-duration: 20s; animation-delay: -7s;  font-size: 12px; }
+    .kar span:nth-child(16) { left: 81%; animation-duration: 25s; animation-delay: -17s; font-size: 17px; }
+    .kar span:nth-child(17) { left: 97%; animation-duration: 19s; animation-delay: -10s; font-size: 12px; }
+
+    @keyframes kar-dus {
+        from { transform: translate3d(0, -12px, 0) rotate(0deg); }
+        to   { transform: translate3d(40px, 110vh, 0) rotate(360deg); }
+    }
+
+    /* ---- Isik zinciri (bandin ust kenari) ----
+       Her <span> zincirin bir halkasi: ::before sarkik tel, ::after ampul. */
+    .yy-zincir {
+        position: absolute; left: 12px; right: 12px; top: -10px; height: 22px;
+        display: flex; pointer-events: none;
+    }
+    .yy-zincir span { flex: 1; position: relative; }
+    .yy-zincir span::before {
+        content: ''; position: absolute; left: 0; right: 0; top: 0; height: 9px;
+        border: 1.5px solid var(--metin-soluk); border-top: 0;
+        border-radius: 0 0 50% 50% / 0 0 100% 100%;
+    }
+    .yy-zincir span::after {
+        content: ''; position: absolute; left: calc(50% - 3.5px); top: 8px;
+        width: 7px; height: 10px; border-radius: 50% 50% 45% 45%;
+        background: var(--ampul); box-shadow: 0 0 6px 1px var(--ampul);
+        transform-origin: 50% 0;   /* ampul tepesinden asili sallansin */
+        animation: ampul-yan 1.6s ease-in-out infinite,
+                   ampul-salla 2.8s ease-in-out infinite alternate;
+    }
+    /* Renk sirasi: yesil, kirmizi, altin, mavi. Gecikmeler sirayla yanmayi sagliyor. */
+    .yy-zincir span:nth-child(4n+1) { --ampul: #5FC13A; }
+    .yy-zincir span:nth-child(4n+2) { --ampul: #E5533B; }
+    .yy-zincir span:nth-child(4n+3) { --ampul: #F2C94C; }
+    .yy-zincir span:nth-child(4n+4) { --ampul: #4C8DF0; }
+    .yy-zincir span:nth-child(4n+2)::after { animation-delay: -.4s, -.7s; }
+    .yy-zincir span:nth-child(4n+3)::after { animation-delay: -.8s, -1.4s; }
+    .yy-zincir span:nth-child(4n+4)::after { animation-delay: -1.2s, -2.1s; }
+
+    @keyframes ampul-yan {
+        0%, 100% { opacity: 1; }
+        50%      { opacity: .3; box-shadow: none; }
+    }
+    @keyframes ampul-salla {
+        from { transform: rotate(-8deg); }
+        to   { transform: rotate(8deg); }
+    }
+
+    /* ---- Yilbasi agaci (sag alt kose) ----
+       Kar gibi en arka katmanda (z-index 0): kartlarin, butonlarin ve
+       toast'larin USTUNE binmez, sadece bos zeminde gorunur. */
+    .yy-agac {
+        position: fixed; right: 18px; bottom: 10px; z-index: 0;
+        height: 150px; width: auto; pointer-events: none;
+    }
+    .yy-agac .yildiz {
+        transform-box: fill-box; transform-origin: center;
+        animation: yildiz-parla 2.4s ease-in-out infinite;
+    }
+    .yy-agac .isik { animation: ampul-yan 1.4s ease-in-out infinite; }
+    .yy-agac .isik:nth-of-type(3n+2) { animation-delay: -.45s; }
+    .yy-agac .isik:nth-of-type(3n+3) { animation-delay: -.9s; }
+
+    @keyframes yildiz-parla {
+        0%, 100% { transform: scale(1);    filter: drop-shadow(0 0 2px #F7D54A); }
+        50%      { transform: scale(1.12); filter: drop-shadow(0 0 6px #F7D54A); }
+    }
+
+    /* Isletim sisteminde "hareketi azalt" acik olanlar: kar yok,
+       agac ve ampuller yerinde durur ama yanip sonmez. */
+    @media (prefers-reduced-motion: reduce) {
+        .kar { display: none; }
+        .yy-zincir span::after,
+        .yy-agac .yildiz,
+        .yy-agac .isik { animation: none; }
+    }
+
     /* ---- Dar ekran ---- */
     @media (max-width: 760px) {
         .kabuk { flex-direction: column; }
         .kenar { width: 100%; height: auto; position: static; }
+        .yy-agac { height: 86px; right: 8px; bottom: 6px; opacity: .8; }
+        .yy-zincir span:nth-child(n+11) { display: none; }
     }
     </style>
 </head>
-<body>
+<body{% if tema %} class="tema-{{ tema }}"{% endif %}>
+
+{% if tema == 'yeni_yil' %}
+    {# Sadece suslemedir: ekran okuyuculara okutmuyoruz (aria-hidden). #}
+    <div class="kar" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+        {# &#xFE0E;: ❄ isaretini renkli emoji degil, duz yazi olarak cizdirir. #}
+        <span class="tane">&#10052;&#xFE0E;</span><span class="tane">&#10052;&#xFE0E;</span>
+        <span class="tane">&#10052;&#xFE0E;</span><span class="tane">&#10052;&#xFE0E;</span>
+        <span class="tane">&#10052;&#xFE0E;</span>
+    </div>
+    {# Agac banttan ayri: bant x ile kapatilsa da agac kalir. #}
+    {% include '_yeni_yil_agac.html' %}
+{% endif %}
 
 {% if user.is_authenticated %}
 <div class="kabuk">
@@ -340,6 +488,7 @@
 
     <main class="ana">
         <div class="ana-ic">
+            {% include '_yeni_yil_bandi.html' %}
             {% block content %}{% endblock %}
         </div>
     </main>
@@ -347,7 +496,10 @@
 </div>
 {% else %}
     {# Giris ve kayit sayfalari kendi duzenini kuruyor, sol menu yok. #}
-    {% block auth_content %}{% endblock %}
+    <div class="auth-kat">
+        {% include '_yeni_yil_bandi.html' with ortali=True %}
+        {% block auth_content %}{% endblock %}
+    </div>
 {% endif %}
 
 {# ---- Bildirimler ---- #}

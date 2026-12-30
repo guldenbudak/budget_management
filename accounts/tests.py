@@ -1,11 +1,14 @@
 import re
+from datetime import date
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
+from .context_processors import tema
 from .models import Profile
 
 
@@ -211,3 +214,35 @@ class PasswordResetTests(TestCase):
         self.assertTemplateUsed(response, 'registration/password_reset_form.html')
         sablon = response.templates[0]
         self.assertNotIn('contrib/admin', sablon.origin.name)
+
+
+class TemaContextProcessorTests(TestCase):
+    def setUp(self):
+        self.request = RequestFactory().get('/')
+
+    @patch('accounts.context_processors.timezone.localdate')
+    def test_aralikta_yeni_yil(self, sahte_tarih):
+        sahte_tarih.return_value = date(2026, 12, 15)
+        self.assertEqual(tema(self.request)['tema'], 'yeni_yil')
+
+    @patch('accounts.context_processors.timezone.localdate')
+    def test_ocakta_yeni_yil(self, sahte_tarih):
+        sahte_tarih.return_value = date(2027, 1, 10)
+        self.assertEqual(tema(self.request)['tema'], 'yeni_yil')
+
+    @patch('accounts.context_processors.timezone.localdate')
+    def test_haziranda_tema_yok(self, sahte_tarih):
+        sahte_tarih.return_value = date(2026, 6, 15)
+        self.assertEqual(tema(self.request)['tema'], '')
+
+    @patch('accounts.context_processors.timezone.localdate')
+    def test_aralikta_sayfada_tema_var(self, sahte_tarih):
+        sahte_tarih.return_value = date(2026, 12, 15)
+        response = self.client.get(reverse('login'))
+        self.assertContains(response, 'class="tema-yeni_yil"')
+
+    @patch('accounts.context_processors.timezone.localdate')
+    def test_haziranda_sayfada_tema_yok(self, sahte_tarih):
+        sahte_tarih.return_value = date(2026, 6, 15)
+        response = self.client.get(reverse('login'))
+        self.assertNotContains(response, 'class="tema-yeni_yil"')

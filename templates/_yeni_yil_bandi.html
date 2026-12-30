@@ -1,0 +1,47 @@
+{% comment %}
+    Yeni yil kutlama bandi. base.html bunu iki yerde include ediyor:
+    sol menulu duzende icerigin ustunde, giris/kayit sayfalarinda ise
+    ortali (ortali=True). Ayni HTML'i iki kez yazmamak icin ayri dosyada.
+{% endcomment %}
+{% if tema == 'yeni_yil' %}
+{% now "n" as ay %}{% now "Y" as yil %}
+<div class="yy-bant{% if ortali %} ortali{% endif %}" id="yyBant">
+    {# Isik zinciri: 16 halka, gorunumu tamamen CSS'te (.yy-zincir). #}
+    <div class="yy-zincir" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <span class="yy-yazi">
+        {% if ay == "1" %}
+            🎆 Mutlu yıllar! {{ yil }} hedeflerine birlikte ulaşalım.
+        {% else %}
+            {% comment %}
+                yil bir yazi ("2026"); add filtresi onu sayiya cevirip 1 ekliyor.
+                Turkce ayarda Django sayilari "2.027" diye yazar; stringformat:"d"
+                sayiyi duz tam sayi olarak yazdirir: 2027.
+            {% endcomment %}
+            🎄 Yeni yılın şimdiden kutlu olsun! {{ yil|add:1|stringformat:"d" }} bütçeni birlikte planlayalım.
+        {% endif %}
+    </span>
+    <button type="button" class="yy-kapat" id="yyKapat" aria-label="Kutlama bandını kapat">&times;</button>
+</div>
+<script>
+    // Bant kapatildiysa o gun bir daha gosterme. Script bandin hemen
+    // altinda: sayfa cizilirken calisir, bant bir an gorunup kaybolmaz.
+    (function () {
+        const bant  = document.getElementById('yyBant');
+        const bugun = '{% now "Y-m-d" %}';   // sunucunun tarihi, ornek: 2026-12-30
+        const ANAHTAR = 'yeniYilBandiKapandi';
+
+        try {
+            if (localStorage.getItem(ANAHTAR) === bugun) { bant.remove(); return; }
+        } catch (hata) { /* localStorage kapaliysa bandi gostermeye devam et */ }
+
+        document.getElementById('yyKapat').addEventListener('click', function () {
+            bant.remove();
+            try { localStorage.setItem(ANAHTAR, bugun); }
+            catch (hata) { /* kaydedemedik: sadece bu sayfada kapali kalir */ }
+        });
+    })();
+</script>
+{% endif %}
