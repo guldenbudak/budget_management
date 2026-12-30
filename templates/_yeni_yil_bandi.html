@@ -1,26 +1,16 @@
 {% comment %}
-    Yeni yil kutlama bandi. base.html bunu iki yerde include ediyor:
-    sol menulu duzende icerigin ustunde, giris/kayit sayfalarinda ise
-    ortali (ortali=True). Ayni HTML'i iki kez yazmamak icin ayri dosyada.
+    Kucuk "Mutlu yillar" bandi. Sadece menusuz sayfalarda (giris, kayit,
+    sifre sifirlama) gorunur; menulu sayfalarda ana sayfa basligi bu isi yapiyor.
 {% endcomment %}
 {% if tema == 'yeni_yil' %}
 {% now "n" as ay %}{% now "Y" as yil %}
-<div class="yy-bant{% if ortali %} ortali{% endif %}" id="yyBant">
-    {# Isik zinciri: 16 halka, gorunumu tamamen CSS'te (.yy-zincir). #}
-    <div class="yy-zincir" aria-hidden="true">
-        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-    </div>
+<div class="yy-bant" id="yyBant">
     <span class="yy-yazi">
         {% if ay == "1" %}
-            🎆 Mutlu yıllar! {{ yil }} hedeflerine birlikte ulaşalım.
+            ✦ Mutlu yıllar! {{ yil }} senin yılın olsun.
         {% else %}
-            {% comment %}
-                yil bir yazi ("2026"); add filtresi onu sayiya cevirip 1 ekliyor.
-                Turkce ayarda Django sayilari "2.027" diye yazar; stringformat:"d"
-                sayiyi duz tam sayi olarak yazdirir: 2027.
-            {% endcomment %}
-            🎄 Yeni yılın şimdiden kutlu olsun! {{ yil|add:1|stringformat:"d" }} bütçeni birlikte planlayalım.
+            {# stringformat:"d" -> Turkce ayardaki binlik noktasi olmadan: 2027 #}
+            ✦ Mutlu yıllar! {{ yil|add:1|stringformat:"d" }}'ye birlikte hazırlanalım.
         {% endif %}
     </span>
     <button type="button" class="yy-kapat" id="yyKapat" aria-label="Kutlama bandını kapat">&times;</button>
