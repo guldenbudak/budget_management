@@ -79,6 +79,14 @@
 </div>
 
 {% include 'accounts/_avatar_lisans.html' %}
+
+{# Tehlikeli islem: diger bolumlerden ayri, en altta ve kucuk. #}
+<div style="margin-top:28px;padding-top:16px;border-top:1px solid var(--ayirac)">
+    <a href="{% url 'hesap_sil' %}"
+       style="font-size:13px;color:var(--kirmizi);display:inline-flex;gap:6px;align-items:center">
+        <i class="bi bi-trash3"></i>Hesabımı sil
+    </a>
+</div>
 </div>
 
 {% endblock %}

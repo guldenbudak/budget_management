@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.conf import settings
@@ -7,6 +8,8 @@ from django.contrib.auth.models import User
 from django.core import mail
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+
+from finance.models import Budget, Membership, Category, Transaction
 
 from .context_processors import tema
 from .models import Profile
@@ -246,3 +249,76 @@ class TemaContextProcessorTests(TestCase):
         sahte_tarih.return_value = date(2026, 6, 15)
         response = self.client.get(reverse('login'))
         self.assertNotContains(response, 'class="tema-yeni_yil"')
+
+
+class HesapSilTests(TestCase):
+    def setUp(self):
+        self.gulden = User.objects.create_user('gulden', password='Test12345!')
+        self.ayse = User.objects.create_user('ayse', password='Test12345!')
+        self.url = reverse('hesap_sil')
+
+    def ortak_butce_kur(self):
+        """Sahibi Gülden, üyesi Ayşe olan bir ev bütçesi ve Gülden'in bir harcaması."""
+        ev = Budget.objects.create(name='Ev', owner=self.gulden, kind=Budget.Kind.HOUSEHOLD)
+        Membership.objects.create(user=self.gulden, budget=ev, role=Membership.Role.OWNER)
+        Membership.objects.create(user=self.ayse, budget=ev, role=Membership.Role.MEMBER)
+        market = Category.objects.create(budget=ev, name='Market')
+        islem = Transaction.objects.create(budget=ev, category=market, created_by=self.gulden,
+                                           amount=200, date=date(2026, 12, 30))
+        return ev, islem
+
+    def test_giris_yapmayan_yonlendirilir(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 302)
+
+    def test_yanlis_sifreyle_silinmez(self):
+        self.client.login(username='gulden', password='Test12345!')
+        self.client.post(self.url, {'sifre': 'YanlisSifre!'})
+        self.assertTrue(User.objects.filter(username='gulden').exists())
+
+    def test_dogru_sifreyle_silinir(self):
+        kisisel = Budget.objects.create(name='Kişisel', owner=self.gulden)
+        Membership.objects.create(user=self.gulden, budget=kisisel, role=Membership.Role.OWNER)
+        self.client.login(username='gulden', password='Test12345!')
+
+        response = self.client.post(self.url, {'sifre': 'Test12345!'})
+
+        self.assertRedirects(response, reverse('login'))
+        self.assertFalse(User.objects.filter(username='gulden').exists())
+        self.assertFalse(Budget.objects.filter(id=kisisel.id).exists())
+
+    def test_ortak_butce_devredilir(self):
+        ev, islem = self.ortak_butce_kur()
+        self.client.login(username='gulden', password='Test12345!')
+
+        self.client.post(self.url, {'sifre': 'Test12345!', f'devret_{ev.id}': self.ayse.id})
+
+        ev.refresh_from_db()
+        self.assertEqual(ev.owner, self.ayse)
+        uyelik = Membership.objects.get(user=self.ayse, budget=ev)
+        self.assertEqual(uyelik.role, Membership.Role.OWNER)
+        islem.refresh_from_db()
+        self.assertIsNone(islem.created_by)
+
+    def test_devret_secilmezse_hicbir_sey_silinmez(self):
+        ev, islem = self.ortak_butce_kur()
+        self.client.login(username='gulden', password='Test12345!')
+
+        self.client.post(self.url, {'sifre': 'Test12345!'})
+
+        self.assertTrue(User.objects.filter(username='gulden').exists())
+        self.assertTrue(Budget.objects.filter(id=ev.id).exists())
+
+    def test_baskasinin_butcesindeki_islem_kalir(self):
+        ayse_ev = Budget.objects.create(name='Ayşe Ev', owner=self.ayse, kind=Budget.Kind.HOUSEHOLD)
+        Membership.objects.create(user=self.ayse, budget=ayse_ev, role=Membership.Role.OWNER)
+        Membership.objects.create(user=self.gulden, budget=ayse_ev, role=Membership.Role.MEMBER)
+        market = Category.objects.create(budget=ayse_ev, name='Market')
+        islem = Transaction.objects.create(budget=ayse_ev, category=market, created_by=self.gulden,
+                                           amount=150, date=date(2026, 12, 30))
+        self.client.login(username='gulden', password='Test12345!')
+
+        self.client.post(self.url, {'sifre': 'Test12345!'})
+
+        islem.refresh_from_db()
+        self.assertIsNone(islem.created_by)
