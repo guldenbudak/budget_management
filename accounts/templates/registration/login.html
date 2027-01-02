@@ -59,6 +59,24 @@
                     Giriş yap
                 </button>
             </form>
+
+            {% comment %}
+                ---- Tek tikla demo ----
+                Link degil POST formu: giris yapmak durumu degistiren bir islem.
+                GET olsaydi bir resim etiketi ya da link onizlemesi bile
+                ziyaretciyi habersizce demoya sokabilirdi.
+            {% endcomment %}
+            <div class="ayrac-yazi">ya da</div>
+            <form method="post" action="{% url 'demo_giris' %}"
+                  style="display:flex;flex-direction:column;gap:8px">
+                {% csrf_token %}
+                <button type="submit" class="dugme" style="height:46px;width:100%">
+                    <i class="bi bi-play-circle"></i>Demoyu dene
+                </button>
+                <div style="font-size:13px;color:var(--metin-soluk);text-align:center">
+                    Kayıt olmadan örnek verilerle uygulamayı gez.
+                </div>
+            </form>
         </div>
 
         {# {% url 'register' %} urls.py'deki name='register' olan adresi bulur. #}

@@ -6,6 +6,16 @@ from .models import (Transaction, Budget, Category, RecurringTransaction,
                      SavingsGoal, SavingsDeposit, MoneyKind)
 
 
+def kategori_secimini_sadelestir(alan):
+    """Kategori listesini sadelestirir (islem, otomatik islem, para cekme formlari).
+
+    Category.__str__ "Ev, Market, Gider" donuyor; listede butce ve tur
+    tekrar etmesin, sadece kategori adi gorunsun. Bos satir da Turkce olsun.
+    """
+    alan.label_from_instance = lambda kategori: kategori.name
+    alan.empty_label = 'Kategori seç'
+
+
 class CategorySelect(forms.Select):
     """Kategori listesindeki her secenege data-kind ekler.
 
@@ -37,11 +47,18 @@ class TransactionForm(forms.ModelForm):
             'category': CategorySelect(),
         }
         fields = ['kind', 'category', 'amount', 'date', 'description']
+        labels = {
+            'kind': 'Tür',
+            'category': 'Kategori',
+            'date': 'Tarih',
+            'description': 'Açıklama',
+        }
 
     def __init__(self, *args, budget=None, **kwargs):
         super().__init__(*args, **kwargs)
         if budget:
             self.fields['category'].queryset = budget.categories.all()
+        kategori_secimini_sadelestir(self.fields['category'])
 
     def clean_amount(self):
         amount = self.cleaned_data['amount']
@@ -62,6 +79,7 @@ class BudgetForm(forms.ModelForm):
     class Meta:
         model = Budget
         fields = ['name']
+        labels = {'name': 'Bütçe adı'}
 
 
 class JoinBudgetForm(forms.Form):
@@ -138,6 +156,14 @@ class RecurringTransactionForm(forms.ModelForm):
         }
         fields = ['kind', 'category', 'amount', 'day_of_month',
                   'start_date', 'description', 'is_active']
+        labels = {
+            'kind': 'Tür',
+            'category': 'Kategori',
+            'day_of_month': 'Ayın günü',
+            'start_date': 'Başlangıç tarihi',
+            'description': 'Açıklama',
+            'is_active': 'Aktif',
+        }
         help_texts = {
             'day_of_month': '31 yazarsan 30 ve 28 çeken aylarda ayın son gününde işlenir.',
             'is_active': 'İşareti kaldırırsan kural silinmeden durdurulur.',
@@ -147,6 +173,7 @@ class RecurringTransactionForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if budget:
             self.fields['category'].queryset = budget.categories.all()
+        kategori_secimini_sadelestir(self.fields['category'])
 
     def clean_amount(self):
         amount = self.cleaned_data['amount']
@@ -183,7 +210,13 @@ class SavingsGoalForm(forms.ModelForm):
         }
         fields = ['title', 'target_amount', 'target_date', 'monthly_amount',
                   'day_of_month', 'start_date', 'is_active']
-        labels = {'title': 'Hedef adı'}
+        labels = {
+            'title': 'Hedef adı',
+            'target_date': 'Hedef tarih',
+            'day_of_month': 'Ayın günü',
+            'start_date': 'Başlangıç tarihi',
+            'is_active': 'Aktif',
+        }
         help_texts = {
             'title': 'Örneğin "İtalya tatili".',
             'target_amount': 'Toplamda ne kadar biriktirmek istiyorsun?',
@@ -256,6 +289,7 @@ class SavingsWithdrawForm(forms.Form):
             self.fields['category'].queryset = goal.budget.categories.filter(
                 kind=MoneyKind.EXPENSE)
             self.fields['description'].initial = f'{goal.title} birikiminden'
+        kategori_secimini_sadelestir(self.fields['category'])
 
     def clean_amount(self):
         tutar = self.cleaned_data['amount']
@@ -277,6 +311,7 @@ class SavingsDepositForm(forms.ModelForm):
         model = SavingsDeposit
         widgets = {'date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')}
         fields = ['amount', 'date']
+        labels = {'date': 'Tarih'}
 
     def clean_amount(self):
         tutar = self.cleaned_data['amount']

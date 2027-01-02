@@ -221,6 +221,23 @@
     }
     .helptext { display: block; color: var(--metin-soluk); font-size: 12px; }
 
+    /* "ya da" gibi iki yanı cizgili ayrac yazisi (giris sayfasi) */
+    .ayrac-yazi {
+        display: flex; align-items: center; gap: 12px;
+        font-size: 12px; color: var(--metin-soluk);
+    }
+    .ayrac-yazi::before, .ayrac-yazi::after {
+        content: ''; flex: 1; height: 1px; background: var(--ayirac);
+    }
+
+    /* Demo hesabindaki kullaniciya ustte gosterilen bilgi bandi */
+    .demo-bant {
+        display: flex; align-items: center; gap: 8px;
+        margin-bottom: 18px; padding: 9px 14px; border-radius: 10px;
+        background: var(--notr); border: 1px solid var(--kenarlik);
+        color: var(--etiket); font-size: 13px; line-height: 1.45;
+    }
+
     /* Hesabi silinmis birinin girdigi islemlerde isim yerine bu yazi cikar. */
     .silinmis-kullanici { color: var(--metin-soluk); font-style: italic; }
 
@@ -481,6 +498,12 @@
 
     <main class="ana">
         <div class="ana-ic">
+            {% if demo_hesabi %}
+                <div class="demo-bant">
+                    <i class="bi bi-info-circle"></i>
+                    <span>Demo hesabındasın. Verileri değiştirebilirsin ama hesap ayarları kapalı.</span>
+                </div>
+            {% endif %}
             {% block content %}{% endblock %}
         </div>
     </main>

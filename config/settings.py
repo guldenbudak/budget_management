@@ -94,6 +94,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'accounts.context_processors.tema',
+                'accounts.demo.demo_hesabi',
             ],
         },
     },
@@ -163,6 +164,10 @@ LOGIN_REDIRECT_URL = 'dashboard'
 
 # Cikis yapinca buraya yollanir.
 LOGOUT_REDIRECT_URL = 'login'
+
+# Canli sitedeki herkese acik demo hesabinin kullanici adi.
+# Bu hesapta sifre/e-posta degistirme ve hesap silme kapali (accounts/demo.py).
+DEMO_USERNAME = 'demo'
 
 # Mesaj etiketleri
 # https://docs.djangoproject.com/en/6.0/ref/settings/#message-tags
