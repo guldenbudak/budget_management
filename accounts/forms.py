@@ -6,7 +6,7 @@ from .models import Profile
 
 
 class RegisterForm(UserCreationForm):
-    email = forms.EmailField(required=True)
+    email = forms.EmailField(required=True, label='E-posta')
 
     class Meta(UserCreationForm.Meta):
         fields = ('username', 'email')

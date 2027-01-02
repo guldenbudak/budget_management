@@ -1,8 +1,54 @@
-# Bütçe Takip — Ev ve Bireysel Gelir-Gider Takibi
+# Bütçe Takip
 
-Django ile yazılmış, hem kişisel hem de ev (ortak) bütçesi tutmaya yarayan bir gelir-gider
-takip uygulaması. Her kullanıcı kendi kişisel bütçesini görür; isteyen bir "Ev" bütçesi açıp
-davet koduyla başkalarını (ev arkadaşı, eş, aile) aynı bütçeye dahil edebilir.
+Kişisel ve ortak (ev) bütçelerini takip etmeye yarayan, Django ile yazılmış bir gelir-gider uygulaması.
+
+**Canlı demo:** https://guldenbdk.pythonanywhere.com/ adresinde giriş sayfasındaki
+**"Demoyu dene"** butonuyla kayıt olmadan, örnek verilerle gezebilirsiniz.
+
+![Ana sayfa](docs/01-ana-sayfa.png)
+
+---
+
+## Özellikler
+
+- **Kişisel ve ortak bütçe:** Her kullanıcıya otomatik bir kişisel bütçe açılır; isteyen ev arkadaşı, eş ya da aileyle ortak "Ev" bütçesi kurar.
+- **Davet koduyla katılma:** Ortak bütçenin 8 haneli kodunu giren kişi üye olur.
+- **Gelir ve gider:** Kategoriye göre işlem ekleme, düzenleme, silme; aylık özet ve gider dağılımı.
+- **Tekrarlayan işlemler:** Kira, maaş gibi her ay tekrar eden kalemler kendiliğinden eklenir.
+- **Birikim hedefleri:** Sabit aylık tutarla ya da hedef tarihe göre hesaplanan tutarla biriktirme.
+- **Türkçe tutar biçimi:** `1.200,50 ₺` yazılır, okunur ve gösterilir.
+- **Profil ve avatar:** Ad/e-posta güncelleme, 12 avatar arasından seçim.
+- **Şifre işlemleri:** Şifre değiştirme ve e-postayla şifre sıfırlama.
+- **Hesap silme:** Sahibi olunan ortak bütçeler silinmeden önce başka bir üyeye devredilir.
+- **Yılbaşı teması:** Aralık ve Ocak aylarında site kendiliğinden yılbaşı görünümüne geçer.
+
+## Ekran Görüntüleri
+
+| | |
+|---|---|
+| ![Bütçe detay](docs/02-butce-detay.png) **Bütçe detay** | ![İşlem ekleme](docs/03-islem-ekle.png) **İşlem ekleme** |
+| ![Birikim hedefleri](docs/04-birikim-hedefleri.png) **Birikim hedefleri** | ![Avatar seçimi](docs/05-avatar.png) **Avatar seçimi** |
+| ![Hesap silme](docs/06-hesap-sil.png) **Hesap silme** | |
+
+### Aralık-Ocak teması
+
+![Yılbaşı temalı ana sayfa](docs/07-yilbasi-temasi.png)
+
+## Güvenlik
+
+- **Kullanıcı bazlı erişim kontrolü (IDOR'a karşı):** Bütçe ve işlemler URL'deki ID'ye göre değil, giriş yapan kullanıcının üyesi olduğu kayıtlar içinden getirilir. Üyesi olmadığı bir bütçenin kaydını isteyene 403 değil 404 döner; böylece o ID'de bir kayıt olup olmadığı da belli olmaz. Üye olduğu bütçede başkasının işlemini düzenlemeye çalışana 403 döner.
+- **Şifre sıfırlamada bilgi sızdırmama:** E-posta kayıtlı olsun ya da olmasın aynı "mailini kontrol et" sayfası gösterilir.
+- **Gizli ayarlar `.env`'de:** `SECRET_KEY`, `DEBUG`, e-posta şifresi gibi değerler koda ve repoya girmez.
+
+## Kullanılan Teknolojiler
+
+Python · Django · SQLite · HTML/CSS · Django test framework · Git/GitHub · PythonAnywhere
+
+## Geliştirme Süreci
+
+Projeyi geliştirirken Claude Code gibi yapay zekâ araçlarından da yararlandım. Her özelliği
+ayrı bir branch'te geliştirip pull request ile `main`'e birleştirdim ve davranışını
+otomatik testlerle doğruladım.
 
 ---
 
@@ -31,7 +77,10 @@ python manage.py migrate
 # 6. Yönetici hesabı aç (admin paneline girmek için)
 python manage.py createsuperuser
 
-# 7. Sunucuyu başlat
+# 7. (İsteğe bağlı) Örnek verilerle demo hesabı kur
+python manage.py kur_demo
+
+# 8. Sunucuyu başlat
 python manage.py runserver
 ```
 
@@ -43,6 +92,21 @@ Uygulama: http://127.0.0.1:8000/ · Admin paneli: http://127.0.0.1:8000/admin/
 |--------------|-----------------------------------------------------------------------------------|----------------|
 | `SECRET_KEY` | Django'nun kriptografik imzalama anahtarı. Gizli tutulmalı, repoya girmez.        | `snk@$#9i9...` |
 | `DEBUG`      | Geliştirme modu. `.env`'den metin geldiği için `== 'True'` ile bool'a çevriliyor. | `True`         |
+| `ALLOWED_HOSTS` | Canlı sunucuda sitenin adresi (virgülle birden fazla). Lokalde boş kalabilir. | `kullanici.pythonanywhere.com` |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Doluysa şifre sıfırlama mailleri Gmail SMTP ile gerçekten gönderilir; boşsa terminale yazılır. | — |
+
+### Demo hesabı
+
+`kur_demo` komutu `demo` kullanıcısını (adı `settings.DEMO_USERNAME`) örnek verilerle
+**sıfırdan** kurar: kişisel ve ortak "Ev" bütçesi, son 3 aya yayılmış işlemler,
+kira ve maaş için otomatik işlem, iki birikim hedefi. Her çalıştırmada demo
+kullanıcıları silinip yeniden oluşturulur, yani veri ikiye katlanmaz. Sadece demo
+kullanıcı adlarına dokunur. Bu adla `demo@example.com` dışında bir e-postayla kayıtlı
+biri varsa hiçbir şey silmeden durur.
+
+Demo hesabının şifresi kullanılamaz; hesaba sadece giriş sayfasındaki **"Demoyu dene"**
+butonuyla (POST isteği, `accounts.views.demo_giris`) girilir. Verileri değiştirmek
+serbest, ama şifre/e-posta değiştirme ve hesap silme kapalı. Demo hesabına şifre sıfırlama maili de gönderilmez (`accounts/demo.py`).
 
 ---
 
@@ -226,79 +290,6 @@ hesaplamak hâlâ tek bir `Sum('amount')`.
 
 "Bu hedef bu ay için aktarıldı" damgası — `RecurringRun`'ın birebir aynısı.
 `UniqueConstraint(['goal', 'period'])`.
-
----
-
-## Soruların Cevapları
-
-### Neden her şeyi tek app'e değil de `accounts` ve `finance` diye ikiye ayırdık?
-
-İki farklı alan oldukları için. `accounts` "kimsin" sorusuyla ilgileniyor — giriş,
-çıkış, kayıt. `finance` ise parayla ilgili her şeyle: bütçeler, işlemler, üyelikler,
-raporlar. Aynı şey olmadıkları için aynı yerde durmaları gerekmiyor.
-
-Pratik faydası iki tane:
-
-- Bir şeyi ararken nereye bakacağımı biliyorum. Giriş hatası varsa `accounts`.
-- `accounts` tek başına taşınabilir; `finance`'a bağımlı değil.
-
-Dürüst olmak gerekirse bu boyutta bir projede tek app de çalışırdı — sadece dokuz
-sayfa var. Fayda proje büyüdükçe ortaya çıkıyor.
-
-### `category` alanında `on_delete` olarak ne seçtin? Bir kategoriyi silince eski harcamalar ne olmalı?
-
-**`RESTRICT` seçtim.** Dört seçeneği de değerlendirdim:
-
-| Seçenek    | Ne olurdu                                                                    | Neden seçmedim                                                                                                         |
-|------------|------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
-| `CASCADE`  | Kategori silinince harcamalar da silinir                                     | Para kaydı kaybolur, kabul edilemez                                                                                    |
-| `SET_NULL` | Harcama kalır ama kategorisiz olur                                           | "250 TL, —" — para nereye gitti belli olmaz, raporda boş grup çıkar                                                    |
-| `PROTECT`  | Dolu kategori silinemez                                                      | **Denedim:** bütçeyi ve kullanıcıyı silmeyi de engelledi. Aşama 4'te "sahip bütçeyi silebilir" isteniyordu, çalışmazdı |
-| `RESTRICT` | Dolu kategori tek başına silinemez, ama bütçeyle birlikte giderse izin verir | **Seçtiğim**                                                                                                           |
-
-Mantığı şu: kategoriyi **tek başına** silmek sorun, çünkü işlemler ortada kalır ve
-paranın nereye gittiği anlaşılmaz. Ama **bütçeyi** silmek sorun değil, çünkü işlemler
-de aynı anda gidiyor, geride anlamsız kayıt kalmıyor.
-
-Not: `created_by` alanında `SET_NULL` seçtim — mantık farklı. Kişi kendi hesabını
-silebilmeli, ama girdiği harcama kaydı bütçede kalmalı.
-
-### Başkasının bütçesine erişimde neden 403 değil de 404 döndürüyoruz?
-
-**403**, kullanıcı giriş yapmış ve bütçeyi görebiliyor ama bir değişiklik yapmaya
-yetkisi yok demek — işlemi o eklememiş, bütçenin sahibi de değil. "Veri var ama
-düzenleme yetkin yok."
-
-**404** ise kullanıcı giriş yapmış ama o bütçenin **üyesi değil**. URL'den deneme
-yapıyor olabilir. 403 deseydik ona bilgi vermiş olurduk: "bu bütçe gerçekten var."
-Numaraları sırayla deneyip kaç bütçe olduğunu çıkarabilirdi. Güvenlik açısından
-zararlı olduğu için "böyle bir şey yok" diyoruz.
-
-Kısaca: **bilmemesi gerekene 404, bilmesi gereken ama yetkisi olmayana 403.**
-Zaten listede gördüğü bir şeyi saklamanın anlamı yok; hiç bilmediği bir şeyi
-doğrulamanın da.
-
-(Giriş yapmamış kişi zaten 404 görmez — `@login_required` onu giriş sayfasına
-yönlendirir, view'a hiç ulaşamaz.)
-
-### Üyelik durumları: zaten üye olan kodu tekrar girerse / yanlış kod / ayrılan kişinin işlemleri
-
-**Zaten üye olduğu bütçenin kodunu tekrar girerse:** "Bu bütçeye zaten üyesin" diye
-bir bilgi mesajı alır, sayfa çökmez. `get_or_create` ikinci üyelik kaydını hiç
-oluşturmuyor. Kontrol koymasaydık `UniqueConstraint` devreye girer, `IntegrityError`
-fırlatılır ve kullanıcı hata sayfası görürdü.
-
-**Yanlış kod girilirse:** Form hatası alır — "Böyle bir davet kodu yok". Bu mesaj
-kutunun altında kırmızı görünür, sayfa yine çökmez. Kişisel bütçenin koduyla
-katılmaya çalışırsa da ayrı bir mesaj alır.
-
-**Ayrılan kişinin işlemleri:** Aynı şekilde kalmaya devam eder, ismiyle birlikte.
-Silseydik bütçede açık oluşurdu — harcama yapılmış ama kaydı yok. Kalan üyeler
-hesaplaşırken o veriye ihtiyaç duyar. İsmi de silmedim, çünkü "kim harcadı" bilgisi
-kaydın parçası; Aşama 5'teki üye bazında rapor da ona dayanıyor.
-
-Ayrı bir durum: kullanıcı **hesabını tamamen silerse** isim gerçekten gitmeli. Onu
-`created_by = SET_NULL` ile çözdüm. Bütçeden ayrılmak hesap silmek değil.
 
 ---
 
@@ -570,21 +561,7 @@ Eksili `-2` şu demek: **kuruş varsa 2 hane göster, yoksa hiç gösterme.**
 Bir test (`test_butun_tutar_alanlari_ayni_yardimciyi_kullaniyor`) bunu
 kontrol ediyor, ileride biri unutursa test düşer.
 
-## Ekran Görüntüleri
-
-![Kayıt ol ekranı](docs/01-kayit.png)
-
-![Giriş yap ekranı](docs/02-giris.png)
-
-![Panel ekranı](docs/03-panel.png)
-
-![Bütçe detay ekranı](docs/04-butce-detay.png)
-
-![Üyeler](docs/05-uyeler.png)
-
-![İşlem ekleme ekranı](docs/06-islem-ekle.png)
-
-![Kodla katıl ekranı](docs/07-kodla-katil.png)
+---
 
 ## Testler
 
@@ -592,7 +569,8 @@ kontrol ediyor, ileride biri unutursa test düşer.
 python manage.py test
 ```
 
-`finance/tests.py` içinde 66 test var.
+Toplam 100'ü aşkın test var: `finance/tests.py` içinde 66, `accounts/tests.py` içinde 45 (profil, avatar, şifre değiştirme/sıfırlama, hesap silme, yılbaşı teması, demo hesabı ve tek tıkla demo girişi).
+Aşağıdaki liste `finance/tests.py`'deki testleri anlatıyor.
 
 ### Temel testler
 
@@ -811,3 +789,10 @@ python manage.py test
 
 66. **`test_butun_tutar_alanlari_ayni_yardimciyi_kullaniyor`** — Beş formun
     altı tutar alanı da `TutarField`.
+
+---
+
+## Geliştirme Notları
+
+- Ödevdeki soruların cevapları (app yapısı, `on_delete` seçimi, 404 ve 403 farkı,
+  üyelik durumları): [docs/ODEV_CEVAPLARI.md](docs/ODEV_CEVAPLARI.md)

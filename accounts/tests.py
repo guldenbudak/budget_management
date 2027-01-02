@@ -1,4 +1,5 @@
 import re
+from io import StringIO
 from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
@@ -6,10 +7,13 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
-from finance.models import Budget, Membership, Category, Transaction
+from finance.models import (Budget, Category, Membership, MoneyKind, RecurringTransaction,
+                            SavingsDeposit, SavingsGoal, Transaction)
 
 from .context_processors import tema
 from .models import Profile
@@ -322,3 +326,215 @@ class HesapSilTests(TestCase):
 
         islem.refresh_from_db()
         self.assertIsNone(islem.created_by)
+
+
+def demo_kur():
+    """kur_demo komutunu çalıştırır; çıktıyı ekrana basmasın diye StringIO'ya yazar."""
+    call_command('kur_demo', stdout=StringIO())
+
+
+class KurDemoKomutuTests(TestCase):
+    """python manage.py kur_demo --sifre ..."""
+
+    def demo_sayilari(self):
+        butceler = Budget.objects.filter(members__username='demo')
+        return {
+            'kullanici': User.objects.filter(username__in=['demo', 'demo_arkadas']).count(),
+            'butce': butceler.count(),
+            'islem': Transaction.objects.filter(budget__in=butceler).count(),
+            'kural': RecurringTransaction.objects.filter(budget__in=butceler).count(),
+            'hedef': SavingsGoal.objects.filter(budget__in=butceler).count(),
+            'aktarim': SavingsDeposit.objects.filter(goal__budget__in=butceler).count(),
+        }
+
+    def test_demo_verisi_olusur(self):
+        demo_kur()
+
+        demo = User.objects.get(username='demo')
+        self.assertFalse(demo.has_usable_password())      # sadece butonla girilir
+        self.assertEqual(demo.first_name, 'Demo')
+        self.assertEqual(demo.email, 'demo@example.com')
+        self.assertEqual(demo.profile.avatar, 'mutlu')
+
+        arkadas = User.objects.get(username='demo_arkadas')
+        self.assertFalse(arkadas.has_usable_password())     # giriş yapamaz
+
+        ev = Budget.objects.get(owner=demo, kind=Budget.Kind.HOUSEHOLD)
+        self.assertTrue(ev.members.filter(pk=arkadas.pk).exists())
+        # Ortak bütçede iki kişinin de girdiği işlemler var.
+        self.assertTrue(ev.transactions.filter(created_by=demo).exists())
+        self.assertTrue(ev.transactions.filter(created_by=arkadas).exists())
+
+        sayilar = self.demo_sayilari()
+        self.assertEqual(sayilar['butce'], 2)
+        self.assertGreater(sayilar['islem'], 0)
+        self.assertGreaterEqual(sayilar['kural'], 1)
+        self.assertGreaterEqual(sayilar['hedef'], 1)
+        self.assertGreater(sayilar['aktarim'], 0)
+
+    def test_iki_kez_calisinca_veri_katlanmaz(self):
+        demo_kur()
+        ilk = self.demo_sayilari()
+        demo_kur()
+
+        self.assertEqual(self.demo_sayilari(), ilk)
+
+    def test_gercek_kullanicinin_verisine_dokunmaz(self):
+        ali = User.objects.create_user(username='ali', password='Test12345!')
+        butce = Budget.objects.get(owner=ali)
+        islem = Transaction.objects.create(
+            budget=butce, category=butce.categories.get(name='Market'), created_by=ali,
+            kind=MoneyKind.EXPENSE, amount=Decimal('100'), date=date(2026, 12, 1))
+
+        demo_kur()
+        demo_kur()
+
+        self.assertTrue(User.objects.filter(pk=ali.pk).exists())
+        self.assertTrue(Budget.objects.filter(pk=butce.pk, owner=ali).exists())
+        self.assertTrue(Transaction.objects.filter(pk=islem.pk).exists())
+
+    def test_demo_adini_alan_gercek_kullanici_silinmez(self):
+        """'demo' adıyla gerçek biri kayıtlıysa komut hiçbir şey silmeden durmalı."""
+        gercek = User.objects.create_user(username='demo', email='biri@gmail.com',
+                                          password='Test12345!')
+
+        with self.assertRaises(CommandError):
+            demo_kur()
+
+        self.assertTrue(User.objects.filter(pk=gercek.pk).exists())
+
+
+class DemoKorumaTests(TestCase):
+    """Demo hesabında hesap ayarları kapalı; normal kullanıcıda açık."""
+
+    def setUp(self):
+        demo_kur()
+        self.demo = User.objects.get(username='demo')
+        self.normal = User.objects.create_user(username='ali', email='ali@example.com',
+                                               password='Test12345!')
+
+    def test_demo_sifre_degistiremez(self):
+        self.client.force_login(self.demo)
+
+        response = self.client.post(reverse('password_change'), {
+            'old_password': 'herhangi-bir-sifre',
+            'new_password1': 'YeniSifre!2027',
+            'new_password2': 'YeniSifre!2027',
+        }, follow=True)
+
+        self.assertRedirects(response, reverse('profile'))
+        self.assertContains(response, 'Demo hesabında bu işlem kapalı.')
+        self.demo.refresh_from_db()
+        self.assertFalse(self.demo.has_usable_password())   # değişmedi
+
+    def test_demo_hesabini_silemez(self):
+        self.client.force_login(self.demo)
+        ev = Budget.objects.get(owner=self.demo, kind=Budget.Kind.HOUSEHOLD)
+
+        response = self.client.post(reverse('hesap_sil'), {
+            'sifre': 'herhangi-bir-sifre',
+            f'devret_{ev.id}': User.objects.get(username='demo_arkadas').id,
+        })
+
+        self.assertRedirects(response, reverse('profile'))
+        self.assertTrue(User.objects.filter(username='demo').exists())
+
+    def test_demo_eposta_degistiremez_ama_profili_gorur(self):
+        self.client.force_login(self.demo)
+
+        self.assertEqual(self.client.get(reverse('profile')).status_code, 200)
+        response = self.client.post(reverse('profile'), {
+            'first_name': 'Demo', 'last_name': '', 'email': 'kotu@ornek.com',
+        })
+
+        self.assertRedirects(response, reverse('profile'))
+        self.demo.refresh_from_db()
+        self.assertEqual(self.demo.email, 'demo@example.com')
+
+    def test_demoya_sifirlama_maili_gitmez(self):
+        response = self.client.post(reverse('password_reset'), {'email': 'demo@example.com'})
+
+        # Sayfa yine aynı: dışarıdan fark anlaşılmaz, ama mail gitmez.
+        self.assertRedirects(response, reverse('password_reset_done'))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_demo_bandi_sadece_demoda_gorunur(self):
+        bant = 'Demo hesabındasın.'
+        self.client.force_login(self.demo)
+        self.assertContains(self.client.get(reverse('dashboard')), bant)
+
+        self.client.logout()
+        self.client.login(username='ali', password='Test12345!')
+        self.assertNotContains(self.client.get(reverse('dashboard')), bant)
+
+    def test_normal_kullanici_hesap_ayarlarini_kullanabilir(self):
+        self.client.login(username='ali', password='Test12345!')
+
+        self.assertEqual(self.client.get(reverse('password_change')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('hesap_sil')).status_code, 200)
+
+        self.client.post(reverse('profile'), {
+            'first_name': 'Ali', 'last_name': '', 'email': 'yeni@example.com',
+        })
+        self.normal.refresh_from_db()
+        self.assertEqual(self.normal.email, 'yeni@example.com')
+
+        self.client.post(reverse('password_reset'), {'email': 'yeni@example.com'})
+        self.assertEqual(len(mail.outbox), 1)
+
+
+class DemoGirisTests(TestCase):
+    """Giriş sayfasındaki "Demoyu dene" butonu."""
+
+    def setUp(self):
+        self.url = reverse('demo_giris')
+
+    def test_post_ile_demo_olarak_giris_yapilir(self):
+        demo_kur()
+
+        response = self.client.post(self.url)
+
+        self.assertRedirects(response, reverse('dashboard'))
+        # Oturumdaki kullanıcı gerçekten demo mu?
+        self.assertEqual(int(self.client.session['_auth_user_id']),
+                         User.objects.get(username='demo').pk)
+
+    def test_get_ile_calismaz(self):
+        demo_kur()
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 405)       # Method Not Allowed
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_demo_yoksa_mesajla_girise_doner(self):
+        response = self.client.post(self.url, follow=True)
+
+        self.assertRedirects(response, reverse('login'))
+        self.assertContains(response, 'Demo şu an hazır değil.')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_demo_hesabina_sifreyle_girilemez(self):
+        demo_kur()
+
+        # Boş şifre, tahmin edilen şifre... hiçbiri çalışmamalı.
+        self.assertFalse(self.client.login(username='demo', password=''))
+        self.assertFalse(self.client.login(username='demo', password='demo'))
+
+    def test_giris_yapmis_kullanici_demoya_gecmez(self):
+        demo_kur()
+        ali = User.objects.create_user(username='ali', password='Test12345!')
+        self.client.force_login(ali)
+
+        response = self.client.post(self.url)
+
+        self.assertRedirects(response, reverse('dashboard'))
+        self.assertEqual(int(self.client.session['_auth_user_id']), ali.pk)   # hâlâ ali
+
+    def test_giris_sayfasinda_buton_var(self):
+        response = self.client.get(reverse('login'))
+
+        self.assertContains(response, f'action="{self.url}"')
+        self.assertContains(response, 'Demoyu dene')
+        # Şablon yorumu ({# ... #}) sayfaya metin olarak sızmamalı.
+        self.assertNotContains(response, '{#')

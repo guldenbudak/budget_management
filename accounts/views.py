@@ -4,14 +4,20 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse_lazy
 from django.views.generic import UpdateView, FormView
+from .demo import DemoKorumaMixin
 from .forms import RegisterForm, ProfileForm, AvatarForm, HesapSilForm
 from django.contrib.auth.views import PasswordChangeView
+from django.conf import settings
+from django.contrib.auth.models import User
 from django.db import transaction
+from django.views.decorators.http import require_POST
 
 from finance.models import Membership
 
 
-class ProfileView(LoginRequiredMixin, UpdateView):
+class ProfileView(DemoKorumaMixin, LoginRequiredMixin, UpdateView):
+    # Demo: profil sayfasi acilir ama ad/soyad/e-posta kaydedilemez.
+    demo_kapali_metotlar = ('post',)
     form_class = ProfileForm
     template_name = 'accounts/profile.html'
     success_url = reverse_lazy('profile')
@@ -37,7 +43,7 @@ class AvatarView(LoginRequiredMixin, UpdateView):
         return super().form_valid(form)
 
 
-class SifreDegistirView(PasswordChangeView):
+class SifreDegistirView(DemoKorumaMixin, PasswordChangeView):
     template_name = 'accounts/sifre_degistir.html'
     success_url = reverse_lazy('profile')
 
@@ -59,7 +65,7 @@ def register(request):
     return render(request, 'registration/register.html', {'form': form})
 
 
-class HesapSilView(LoginRequiredMixin, FormView):
+class HesapSilView(DemoKorumaMixin, LoginRequiredMixin, FormView):
     form_class = HesapSilForm
     template_name = 'accounts/hesap_sil.html'
 
@@ -93,3 +99,29 @@ class HesapSilView(LoginRequiredMixin, FormView):
             user.delete()
         messages.success(self.request, 'Hesabın silindi. Seni özleyeceğiz! 👋')
         return redirect('login')
+
+
+@require_POST   # GET ile gelen istege 405 doner; giris sadece formdaki butonla
+def demo_giris(request):
+    """Giris sayfasindaki "Demoyu dene" butonu: sifresiz, tek tikla demo hesabina girer.
+
+    Demo hesabinin sifresi kullanilamaz (kur_demo oyle kuruyor); bu hesaba
+    girmenin TEK yolu bu view.
+    """
+    if request.user.is_authenticated:
+        # Kendi hesabiyla giris yapmis birini sessizce demoya gecirmiyoruz.
+        if request.user.get_username() != settings.DEMO_USERNAME:
+            messages.info(request, 'Zaten kendi hesabınla giriş yaptın. '
+                                   'Demoyu denemek için önce çıkış yap.')
+        return redirect('dashboard')
+
+    demo = User.objects.filter(username=settings.DEMO_USERNAME, is_active=True).first()
+    if demo is None:
+        # kur_demo hic calistirilmamis.
+        messages.error(request, 'Demo şu an hazır değil.')
+        return redirect('login')
+
+    # Sifre sorulmadigi icin authenticate() yok; hangi giris yontemiyle
+    # girildigini login()'e biz soyluyoruz.
+    login(request, demo, backend='django.contrib.auth.backends.ModelBackend')
+    return redirect('dashboard')
